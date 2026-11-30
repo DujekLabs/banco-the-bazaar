@@ -142,6 +142,7 @@ function openCard(id,context=null){
  if(!$("#ficha").open)$("#ficha").showModal();
 }
 function detailActions(c){
+ if(detail.routeInspect)return `<button class="outline" data-act="close">Volver a la ruta</button>`;
  if(detail.context)return `<button class="primary" data-act="applyPiece">${icon("check")} Guardar cambios</button>`;
  if(c.tipo==="Habilidad")return `<button class="primary" data-add="skills">${icon("plus")} Añadir habilidad</button>`;
  const pos=boardAddPosition(c.id),fitsBoard=pos>=0,preferStash=picking==="stash"||!fitsBoard;

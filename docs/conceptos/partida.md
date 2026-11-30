@@ -24,9 +24,13 @@ El formato de intercambio es `banco-mesa-1`. Si una pieza u objetivo contiene un
 
 ## Sincronizaciones
 
+La partida puede conservar la selección de una [ruta de build](ruta-de-build.md); esta es independiente de las posesiones y del objetivo estático.
+
 - [Abrir selector](../sincronizaciones/abrir-selector.md)
 - [Aplicar pieza](../sincronizaciones/aplicar-pieza.md)
 - [Leer disposicion](../sincronizaciones/leer-disposicion.md)
 - [Guardar build](../sincronizaciones/guardar-build.md)
 - [Cargar partida](../sincronizaciones/cargar-partida.md)
 - [Comparar objetivo](../sincronizaciones/comparar-objetivo.md)
+- [Seguir ruta](../sincronizaciones/seguir-ruta.md)
+- [Previsualizar compra](../sincronizaciones/previsualizar-compra.md)

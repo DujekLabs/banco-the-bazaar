@@ -8,6 +8,7 @@
 | Build ganadora | Consultar una partida de referencia con su resultado y sus incertidumbres. | Identificador editorial, resultado, composición documentada, portada, notas y datos confirmados. | [Build ganadora](build-ganadora.md) |
 | Archivo de builds | Conservar una copia de una partida que se pueda recuperar. | Clave de la copia e instantánea independiente con el estado de la partida al guardarla. | [Archivo de builds](archivo-de-builds.md) |
 | Build objetivo | Saber qué piezas faltan para reunir una composición elegida. | Nombre y lista de variantes buscadas, incluidas sus repeticiones. | [Build objetivo](build-objetivo.md) |
+| Ruta de build | Orientar las compras, mejoras y disposición durante una partida. | Guía editorial, etapas por huecos, ramas, objetivos, alternativas y prioridades; selección de ruta y variante. | [Ruta de build](ruta-de-build.md) |
 
 ## Dónde vive en el código
 
@@ -21,3 +22,4 @@
 | Build ganadora | [modelo.js](../../app/modelo.js), [mesa.js](../../app/mesa.js), [catalogo.js](../../app/catalogo.js) | Definiciones `originals` incluidas en la aplicación. La vista se obtiene con `preset`. | Las definiciones enlazan piezas por el nombre inglés. |
 | Archivo de builds | [modelo.js](../../app/modelo.js), [mesa.js](../../app/mesa.js) | Entrada local `banco-the-bazaar-v1-builds`. | La aplicación mezcla en la misma lista guardados explícitos y copias de conservación. La exportación abarca la partida activa. |
 | Build objetivo | [mesa.js](../../app/mesa.js), [modelo.js](../../app/modelo.js) | `goal` dentro de la partida. El progreso se recalcula en memoria. | El mismo objeto persistido conserva el inventario y describe el objetivo. El progreso se calcula aparte. |
+| Ruta de build | [rutas-datos.js](../../app/rutas-datos.js), [rutas.js](../../app/rutas.js), [rutas-vista.js](../../app/rutas-vista.js) | Definición editorial por ID del banco; selección `route` de la partida; ofertas temporales. Recomendación y previsualización derivadas. | Piloto Stelle; no estima probabilidades, precios ni resultado de combate. |

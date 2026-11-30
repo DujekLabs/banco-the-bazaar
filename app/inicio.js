@@ -1,5 +1,5 @@
 "use strict";
-const knownViews=["catalogo","mesa","builds"];
+const knownViews=["catalogo","mesa","builds","rutas"];
 function currentView(){const v=location.hash.slice(1).split("/")[0];return knownViews.includes(v)?v:"catalogo";}
 function go(view){if(location.hash==="#"+view)renderView();else location.hash=view;}
 function renderView(){
@@ -10,7 +10,7 @@ function renderView(){
   if(v===view)link.setAttribute("aria-current","page");
   else{link.removeAttribute("aria-current");section.replaceChildren();}
  }
- if(view==="catalogo")catalog();else if(view==="mesa")runEditor();else buildsView();
+ if(view==="catalogo")catalog();else if(view==="mesa")runEditor();else if(view==="builds")buildsView();else rutasView();
  window.scrollTo(0,0);
 }
 function resetFilters(){Object.assign(filters,defaults);}
@@ -41,8 +41,9 @@ function updateRunField(el){
  }
  if(k==="name")val=val.trim()||"Mi partida";
  const p={...run,[k]:val};
+ if(k==="hero"&&val!==routeGuide.hero){delete p.route;resetRouteUi();}
  if(!validateRun(p)){el.value=run[k]??"";notice("Revisa el valor elegido.");return;}
- setRun(p);if(k==="capacity"||k==="hero")runEditor();else el.value=val??"";
+ setRun(p);if(currentView()==="rutas")rutasView();else if(k==="capacity"||k==="hero")runEditor();else el.value=val??"";
 }
 const actions={
  clear(){resetFilters();if(picking){filters.kind=picking==="skills"?"Habilidad":"Objeto";filters.hero=run.hero;}catalog();},
@@ -50,6 +51,7 @@ const actions={
  close(){ $("#ficha").close();},
  allBuilds(){previewId=null;buildsView();},
  goMesa(){picking=null;go("mesa");},
+ goRoutes(){picking=null;go("rutas");},
  cancelPick(){picking=null;go("mesa");},
  useBuild(){if(previewRun)replaceCurrent(previewRun);},
  chooseGoal(){previewId=null;go("builds");},
@@ -57,7 +59,7 @@ const actions={
  newRun(){replaceCurrent({...emptyRun(),hero:run.hero});},
  upgradePiece:upgradeSelected,
  editPiece(){const o=selectedPiece();if(o)openCard(o.id,{...selected});},
- applyPiece(){const ctx=detail.context;if(!ctx)return;editRun(p=>{const o=p[ctx.zone].find(x=>x.key===ctx.key);if(!o)return "Esta carta ya no está en la mesa.";o.tier=detail.tier;o.ench=detail.ench;});$("#ficha").close();},
+ applyPiece(){const ctx=detail.context;if(!ctx)return;editRun(p=>{const o=p[ctx.zone].find(x=>x.key===ctx.key);if(!o)return "Esta carta ya no está en la mesa.";o.tier=detail.tier;o.ench=detail.ench;});$("#ficha").close();if(currentView()==="rutas")rutasView();},
  removePiece(){if(!selected)return;const {zone,key}=selected;selected=null;editRun(p=>{p[zone]=p[zone].filter(o=>o.key!==key);});},
  saveBuild(){if(stashBuild(run))notice(`Build guardada: ${run.name}.`);},
  export:exportRun,
@@ -73,12 +75,14 @@ document.addEventListener("click",e=>{
   return;
  }
  if("act" in d){actions[d.act]?.();return;}
+ if(currentView()==="rutas"&&routeClick(d))return;
  if("slide" in d){slide=(slide+Number(d.slide)+originals.length)%originals.length;$("#escaparate").innerHTML=heroHtml();paintArt($("#escaparate"));return;}
  if("preview" in d){previewId=d.preview;go("builds");return;}
  if("kind" in d){applyFilter("kind",d.kind);return;}
  if("card" in d){
   openCard(d.card);
   if("goalIndex" in d){const o=run.goal.pieces[Number(d.goalIndex)];detail.tier=o.tier;detail.ench=o.ench;drawDetail();}
+  if("routeTier" in d){detail.tier=d.routeTier;detail.ench=d.routeEnch||"";detail.routeInspect=true;drawDetail();}
   return;
  }
  if("tier" in d){detail.tier=d.tier;drawDetail();document.querySelector(`[data-tier="${d.tier}"]`)?.focus();return;}
@@ -105,9 +109,10 @@ document.addEventListener("click",e=>{
  if("transfer" in d){movePiece(selected,d.transfer);return;}
  if("nudge" in d)nudge(Number(d.nudge));
 });
-document.addEventListener("input",e=>{if(e.target.id==="buscar")applyFilter("q",e.target.value);});
+document.addEventListener("input",e=>{if(e.target.id==="buscar")applyFilter("q",e.target.value);else if(currentView()==="rutas")routeSearch(e.target);});
 document.addEventListener("change",async e=>{
  const el=e.target;
+ if(currentView()==="rutas"&&routeChange(el))return;
  if(el.matches("[data-filter]"))applyFilter(el.dataset.filter,el.type==="checkbox"?el.checked:el.value);
  else if(el.id==="detalle-enc"){detail.ench=el.value;drawDetail();$("#detalle-enc")?.focus();}
  else if(el.dataset.run)updateRunField(el);

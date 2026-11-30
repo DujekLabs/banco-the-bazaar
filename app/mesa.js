@@ -47,6 +47,7 @@ function runEditor(){
  const p=run;
  $("#mesa").innerHTML=`<div class="page-head"><div><div class="eyebrow"><span class="rule"></span> CONSTRUCTOR</div><h1>Mi mesa</h1></div><div class="action-row"><button class="outline" data-act="newRun" title="Conserva la partida actual en Builds">Nueva partida</button><button class="outline" data-act="export">Exportar</button><button class="outline" data-act="import">Importar</button><input id="file-import" type="file" accept=".json,application/json" hidden><button class="primary" data-act="saveBuild">${icon("book")} Guardar build</button></div></div>
  <div class="panel form-grid"><label class="field name-field">${sectionLabel("Nombre de la partida")}<input data-run="name" maxlength="100" value="${esc(p.name)}"></label><label class="field">${sectionLabel("Héroe")}<select data-run="hero">${options(["Stelle","Jules"],p.hero)}</select></label>${[["day","Día"],["level","Nivel"],["capacity","Huecos"]].map(([k,l])=>`<label class="field">${sectionLabel(l)}<input type="number" min="1" max="${k==="capacity"?10:99}" data-run="${k}" value="${p[k]??""}" placeholder="–"></label>`).join("")}</div>
+ ${routeMesaSummary(p)}
  <div class="panel"><div class="panel-head"><div><h2>Tablero</h2><p>${used(p)} de ${p.capacity} huecos ocupados · ${p.capacity-used(p)} libres</p></div><button class="primary" data-picker="board">${icon("plus")} Objeto</button></div>${boardHtml(p,true)}${p.hero==="Jules"?`<p class="socket-help">Pulsa bajo cada hueco para alternar su temperatura. ❄ Enfriado · ♨ Calentado · ? Sin confirmar</p>`:""}${selected?.zone==="board"?editorTools():p.board.length?'<p class="quiet board-help">Selecciona una pieza para mejorarla, moverla o consultar sus efectos.</p>':""}</div>
  ${[["stash","Baúl","Objeto"],["skills","Habilidades","Habilidad"]].map(([z,title,add])=>`<div class="panel" data-dropzone="${z}"><div class="panel-head"><h2>${title} <small>${p[z].length}</small></h2><button class="outline" data-picker="${z}">${icon("plus")} ${add}</button></div>${pieceStrip(p,z,true)}${selected?.zone===z?editorTools():""}</div>`).join("")}
  ${goalPanel(p)}<div class="panel reading-panel">${readingPanel(p,true)}</div><div class="panel"><label class="field">${sectionLabel("Notas de la partida")}<textarea data-run="notes" maxlength="12000" rows="3" placeholder="Qué funcionó, qué te faltó…">${esc(p.notes)}</textarea></label></div>`;
@@ -80,7 +81,7 @@ function addCard(zone){
   }
   p[zone].push(o);
  }))return;
- selected={zone,key:o.key};$("#ficha").close();if(picking){picking=null;go("mesa");}else if(currentView()==="mesa")runEditor();
+ selected={zone,key:o.key};$("#ficha").close();if(picking){picking=null;go("mesa");}else if(currentView()==="mesa")runEditor();else if(currentView()==="rutas")rutasView();
  notice(`${c.es} ${zone==="stash"?"en el baúl":zone==="board"?"en la mesa":"en tus habilidades"}.`);
 }
 function movePiece(source,target,pos){
@@ -126,11 +127,11 @@ function replaceCurrent(p){
  if(!validateRun(p)){notice("El archivo no contiene una mesa compatible.");return;}
  if(JSON.stringify(p)===JSON.stringify(run)){go("mesa");return;}
  const initial=emptyRun();
- const meaningful=run.board.length||run.stash.length||run.skills.length||run.notes||run.goal||Object.keys(run.sockets).length||["name","hero","day","level","capacity"].some(k=>run[k]!==initial[k]);
+ const meaningful=run.board.length||run.stash.length||run.skills.length||run.notes||run.goal||run.route||Object.keys(run.sockets).length||["name","hero","day","level","capacity"].some(k=>run[k]!==initial[k]);
  if(meaningful&&!saved.some(b=>JSON.stringify(b.run)===JSON.stringify(run))&&!stashBuild(run))return;
  const next=structuredClone(p);
  if(!persist("mesa",next))return;
- run=next;selected=null;picking=null;go("mesa");notice(meaningful?"Mesa cargada. La anterior sigue en Builds.":"Mesa cargada.");
+ run=next;selected=null;picking=null;resetRouteUi();go("mesa");notice(meaningful?"Mesa cargada. La anterior sigue en Builds.":"Mesa cargada.");
 }
 
 function setGoal(p){

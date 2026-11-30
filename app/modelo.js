@@ -44,6 +44,7 @@ function placementPosition(p,item,requested=null){
 }
 function validateRun(p){
  if(!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>100||!["Stelle","Jules"].includes(p.hero)||!Number.isInteger(p.capacity)||p.capacity<1||p.capacity>10)return false;
+ if(!validRouteSelection(p.route,p.hero))return false;
  if(![p.day,p.level].every(n=>n===null||Number.isInteger(n)&&n>=1&&n<=99)||typeof p.notes!=="string"||p.notes.length>12000||!p.sockets||typeof p.sockets!=="object"||Array.isArray(p.sockets))return false;
  if(Object.entries(p.sockets).some(([n,v])=>!(/^[0-9]$/.test(n)&&Number(n)<p.capacity&&["frío","calor","?"].includes(v))))return false;
  if(p.goal!=null){
