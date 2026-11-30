@@ -9,3 +9,7 @@
 | Jorge cambia de héroe | La ruta anterior no es compatible | La ruta deja de aplicarse; las posesiones no cambian. |
 
 El día, el nivel y los huecos son independientes. El usuario confirma los cambios manuales de rama; `auto` muestra la recomendación editorial según las adquisiciones.
+
+Implementación en [sistema.cjs](../../app/sincronizaciones/sistema.cjs), acciones seguir y editar.
+
+Cuando Jorge pulsa el incremento de un contador, y ese contador conocido todavía está dentro de los límites de Partida, se cambia solo ese dato mediante la acción existente y se vuelve a derivar la etapa. Un día o nivel desconocidos requieren anotación explícita en su campo; no se inventa su siguiente valor.

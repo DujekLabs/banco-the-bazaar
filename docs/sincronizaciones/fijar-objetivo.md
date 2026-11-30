@@ -8,4 +8,4 @@
 
 El baúl de la referencia no aporta requisitos. La mesa y el baúl de la partida activa conservan su composición. Una referencia sin ninguna pieza elegible deja vigente el objetivo anterior.
 
-Implementación en [mesa.js](../../app/mesa.js) y [modelo.js](../../app/modelo.js).
+Implementación en [sistema.cjs](../../app/sincronizaciones/sistema.cjs), acción fijarObjetivo.

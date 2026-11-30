@@ -8,4 +8,4 @@
 
 El guardado explícito puede repetirse. Si falla la escritura, el archivo conserva su lista en memoria y la web ofrece exportar la mesa. La copia tiene identidad propia y no se sincroniza con ediciones posteriores (distinción con CAT-A24).
 
-Implementación en [mesa.js](../../app/mesa.js) y [modelo.js](../../app/modelo.js).
+Implementación en [sistema.cjs](../../app/sincronizaciones/sistema.cjs), acción guardarBuild, y [archivo.cjs](../../app/conceptos/archivo.cjs).

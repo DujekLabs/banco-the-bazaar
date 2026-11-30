@@ -10,7 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app"
 BANCO = ROOT / "banco"
-PREFIX = "window.BANCO = "
+PREFIX = "module.exports = "
+from ensamblar_web import ensamblar, actualizar_aplicacion
 
 def datos_web():
     fuente = json.loads((BANCO / "catalogo-es.json").read_text(encoding="utf-8"))
@@ -52,7 +53,7 @@ def actualizar(datos):
     archivo = APP / "datos.js"
     if archivo.exists():
         anterior = archivo.read_text(encoding="utf-8")
-        previo = json.loads(anterior.removeprefix(PREFIX).strip().removesuffix(";"))
+        previo = json.loads(anterior.removeprefix(PREFIX).removeprefix("window.BANCO = ").strip().removesuffix(";"))
         if previo["version"] != datos["version"]:
             escribir(BANCO / "versiones" / previo["version"] / "datos.js", anterior)
     escribir(archivo, script(datos))
@@ -80,7 +81,7 @@ def portatil(datos, destino):
     partes = []
     for referencia in archivos:
         nombre = referencia.split("?", 1)[0]
-        js = script(datos) if nombre == "app/datos.js" else (ROOT / nombre).read_text(encoding="utf-8")
+        js = ensamblar(script(datos)) if nombre == "app/aplicacion.js" else (ROOT / nombre).read_text(encoding="utf-8")
         partes.append("<script>" + js.replace("</script",r"<\/script") + "</script>")
     escribir(destino, html.replace("</body>", "\n".join(partes) + "\n</body>"))
 
@@ -90,5 +91,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     banco = datos_web()
     actualizar(banco)
+    actualizar_aplicacion()
     if args.portatil:
         portatil(banco, args.portatil)

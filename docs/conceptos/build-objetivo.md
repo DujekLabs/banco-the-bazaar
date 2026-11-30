@@ -20,7 +20,7 @@ El objetivo mide progreso como CAT-A26, aquí mediante piezas adquiridas. Cada c
 
 ## Casos y límites actuales
 
-El objetivo se copia al fijarlo y permanece en la misma partida aunque el jugador mueva su inventario o consulte otra referencia. Cargar otra partida carga su propio objetivo, si lo tiene. «Mejorar» indica posesión sin alcanzar la rareza o encantamiento requeridos. Se muestran la variante buscada y la actual. El recuento es derivado (CAT-S12).
+El objetivo se copia al fijarlo y se conserva como estado independiente asociado a la partida aunque el jugador mueva su inventario o consulte otra referencia. Cargar otra partida carga su propio objetivo, si lo tiene. «Mejorar» indica posesión sin alcanzar la rareza o encantamiento requeridos. Se muestran la variante buscada y la actual. El recuento es derivado (CAT-S12).
 
 ## Sincronizaciones
 

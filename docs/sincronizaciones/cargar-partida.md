@@ -8,4 +8,4 @@
 
 El criterio mira piezas, habilidades, notas, objetivo, temperaturas y diferencias respecto a los valores iniciales de nombre, héroe, día, nivel y capacidad. Si el archivo no puede guardar la copia previa o falla la escritura de la nueva partida, la sustitución se detiene.
 
-Implementación en [mesa.js](../../app/mesa.js) y [inicio.js](../../app/inicio.js).
+Implementación en [sistema.cjs](../../app/sincronizaciones/sistema.cjs), acción cargar.

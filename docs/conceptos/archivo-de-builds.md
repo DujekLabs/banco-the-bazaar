@@ -20,7 +20,7 @@ El nombre «guardado» comparte con CAT-A15 el propósito de volver a algo. Aqu�
 
 ## Casos y límites actuales
 
-Al recuperar el archivo se filtran las entradas incompatibles con el banco actual. El intercambio manual entre dispositivos exporta una partida activa. El archivo completo permanece en el navegador y carece de exportación conjunta.
+Al recuperar el archivo se filtran las entradas incompatibles con el banco actual. El intercambio manual entre dispositivos exporta una partida activa. Tus datos permite descargar la partida activa y todas las copias guardadas en un documento conjunto, así como borrar ambas claves locales previa confirmación.
 
 ## Sincronizaciones
 

@@ -10,4 +10,4 @@ Al cancelar se vuelve a la mesa. Si el jugador pulsa «Catálogo» en la navegac
 
 Cuando el destino es la mesa, cada objeto indica si cabe en el hueco pedido o en algún tramo libre contiguo. El jugador puede limitar la consulta a los objetos que caben; limpiar los filtros vuelve a mostrar todos. Los objetos que no caben siguen siendo consultables y se pueden adquirir para el baúl. El aviso del selector y la confirmación usan la misma comprobación de espacio de la Partida.
 
-Implementación en [inicio.js](../../app/inicio.js) y [catalogo.js](../../app/catalogo.js).
+Implementación en [consulta.cjs](../../app/conceptos/consulta.cjs), [partida.cjs](../../app/conceptos/partida.cjs) y [inicio.js](../../app/composicion/inicio.js).

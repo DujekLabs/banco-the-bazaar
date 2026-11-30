@@ -3,15 +3,16 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const {createRequire}=require("node:module");
 
-function app(view=null) {
-  const storage=new Map(),nodes=new Map();
+function app(view=null,initial={},formato='fuentes') {
+  const storage=new Map(Object.entries(initial)),nodes=new Map();
   const node=selector=>{if(!nodes.has(selector))nodes.set(selector,{innerHTML:"",open:false,hidden:false,dataset:{},style:{},
     setAttribute(){},removeAttribute(){},replaceChildren(){this.innerHTML="";},querySelectorAll(){return[];},
-    addEventListener(){},scrollIntoView(){},focus(){},classList:{add(){},remove(){},toggle(){}},close(){this.open=false;}});return nodes.get(selector);};
+    addEventListener(){},closest(){return this;},scrollIntoView(){},focus(){},classList:{add(){},remove(){},toggle(){}},close(){this.open=false;},showModal(){this.open=true;}});return nodes.get(selector);};
   const context = vm.createContext({
-    localStorage: { getItem: key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value) },
-    structuredClone,
+    localStorage: { getItem: key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key) },
+    structuredClone,require:createRequire(path.join(__dirname,"..","app","composicion","entorno.js")),
     document: {
       createElement: () => ({ setAttribute() {} }),
       body: { append() {} },
@@ -23,10 +24,15 @@ function app(view=null) {
     addEventListener() {},scrollTo(){},location:{hash:view?"#"+view:"#catalogo"},setTimeout:()=>0,clearTimeout(){},
   });
   context.window = context;
-  for (const file of ["datos.js", "rutas-datos.js", "rutas.js", "modelo.js", "catalogo.js", "lectura.js", "mesa.js", "fichas.js", "rutas-vista.js"]) {
-    vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "app", file), "utf8"), context, { filename: file });
+  if(formato!=="fuentes"){
+    const js=formato==="web"?fs.readFileSync(path.join(__dirname,"..","app","aplicacion.js"),"utf8"):fs.readFileSync(path.join(__dirname,"..","Banco-The-Bazaar.html"),"utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
+    vm.runInContext(js,context,{filename:formato});
+    return code=>vm.runInContext(code,context);
   }
-  if(view)vm.runInContext(fs.readFileSync(path.join(__dirname,"..","app","inicio.js"),"utf8"),context,{filename:"inicio.js"});
+  for (const file of ["entorno.js","catalogo.js","lectura-vista.js","mesa.js","fichas.js","rutas-vista.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname,"..","app","composicion",file),"utf8"),context,{filename:file});
+  }
+  if(view)vm.runInContext(fs.readFileSync(path.join(__dirname,"..","app","composicion","inicio.js"),"utf8"),context,{filename:"inicio.js"});
   return code => vm.runInContext(code, context);
 }
 
@@ -88,7 +94,7 @@ test("el filtro de espacio solo afecta a los objetos del selector de mesa", () =
   const result = run(`(() => {
     const small = data.cartas.find(c => c.size === 1);
     run.board = [{...piece(small),start:1},{...piece(small),start:3}];
-    filters.pool = "all"; filters.fitsOnly = true;
+    cambiarFiltros({pool:"all",fitsOnly:true});
     picking = "board";
     const fit = matchingCards([]);
     picking = "stash";
@@ -322,7 +328,7 @@ test("integración: seguir, ofertar, previsualizar y confirmar persiste la compr
     const noPurchaseYet=run.board.length===0&&run.stash.length===0;
     const previewVisible=$('#rutas').innerHTML.includes('Ya lo compré · registrar y colocar');
     routeClick({routeConfirm:'arrange'});
-    const persisted=JSON.parse(localStorage.getItem(storePrefix+'mesa'));
+    const persisted=JSON.parse(localStorage.getItem('banco-the-bazaar-v1-mesa'));
     const placed=persisted.board[0].id===routeCard('disc').id;
     updateRunField({dataset:{run:'capacity'},value:'6'});
     return [initial,noPurchaseYet,previewVisible,placed,routeOffers.length===0,routePlan(run).plan.id,$('#rutas').innerHTML.includes('Motor completo')];
@@ -332,6 +338,359 @@ test("integración: seguir, ofertar, previsualizar y confirmar persiste la compr
 
 test("integración: cambiar de héroe quita la ruta sin alterar el inventario", () => {
   const run=app("rutas");
-  const result=run(`(()=>{routeClick({routeAction:'follow'});run.board.push({...piece(routeCard('disc')),start:0});const keys=run.board.map(o=>o.key).join();updateRunField({dataset:{run:'hero'},value:'Jules'});return [run.route==null,run.hero,run.board.map(o=>o.key).join()===keys,$('#rutas').innerHTML.includes('Tu partida es de Jules')];})()`);
+  const result=run(`(()=>{routeClick({routeAction:'follow'});editarPartida('añadir',{id:routeCard('disc').id,zona:'board',posicion:0},false);const keys=run.board.map(o=>o.key).join();updateRunField({dataset:{run:'hero'},value:'Jules'});return [run.route==null,run.hero,run.board.map(o=>o.key).join()===keys,$('#rutas').innerHTML.includes('Tu partida es de Jules')];})()`);
   assert.deepEqual(Array.from(result),[true,"Jules",true,true]);
+});
+
+
+test("carga legado: ruta y objetivo incompatibles no borran una mesa ni sus copias",()=>{
+ const create=app(),p=create(`(()=>{const p=emptyRun();p.board.push({...piece(routeCard('disc')),start:0});p.stash.push(piece(routeCard('sim')));p.route={id:'ruta-inexistente',branch:'auto'};p.goal={name:'antiguo',pieces:[{id:'ausente',tier:'Oro',ench:''}]};return p;})()`);
+ const run=app(null,{'banco-the-bazaar-v1-mesa':JSON.stringify(p),'banco-the-bazaar-v1-builds':JSON.stringify([{key:'copia-1',run:p}])});
+ assert.deepEqual(Array.from(run(`[run.board.length,run.stash.length,run.route==null,run.goal==null,saved.length,saved[0].run.board.length,inicial.avisos.length]`)),[1,1,true,true,1,1,2]);
+});
+test("fallo de escritura no registra la compra ni elimina la oferta",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});routeClick({routeOfferAdd:routeCard('disc').id});routeClick({routePreview:routeOffers[0].key});const before=JSON.stringify(run),guardado=localStorage.getItem('banco-the-bazaar-v1-mesa');localStorage.setItem=()=>{throw Error('quota')};routeRegisterPending('arrange');return [JSON.stringify(run)===before,localStorage.getItem('banco-the-bazaar-v1-mesa')===guardado,routeOffers.length,!!routePending,$('#aviso').textContent.includes('No se pudo guardar')];})()`);
+ assert.deepEqual(Array.from(r),[true,true,1,true,true]);
+});
+test("confirmar una propuesta obsoleta no modifica la mesa",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});routeClick({routeOfferAdd:routeCard('disc').id});routeClick({routePreview:routeOffers[0].key});const propuesta=routePending;editarPartida('dato',{campo:'day',valor:2},false);const before=JSON.stringify(run);const result=sistema.aceptar({propuesta,modo:'arrange'});return [result.ok,result.codigo,JSON.stringify(run)===before,run.board.length,routeOffers.length];})()`);
+ assert.deepEqual(Array.from(r),[false,'propuesta_caducada',true,0,1]);
+});
+test("los dueños de partida, ruta y objetivo conservan estados independientes",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});const x=sistema.fijarObjetivo({instantanea:preset(originals[0])});refrescarDatos();const modelo=partida.consultar(),seleccion=ruta.consultar(),goal=objetivo.consultar();return [x.ok,!('route' in modelo),!('goal' in modelo),seleccion.id===routeGuide.id,goal.pieces.length>0];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true,true,true]);
+});
+test("una confirmación propaga un flujo único entre almacenamiento y conceptos",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});routeClick({routeOfferAdd:routeCard('disc').id});routeClick({routePreview:routeOffers[0].key});routeRegisterPending('arrange');const pasos=sistema.traza().filter(t=>t.sincronizacion==='confirmar propuesta');return [new Set(pasos.map(t=>t.flujo)).size,pasos.every((t,i)=>t.paso===i+1&&t.ok),pasos.some(t=>t.concepto==='Partida'),pasos.some(t=>t.concepto==='Ruta de build'),pasos.some(t=>t.concepto==='Tus datos')];})()`);
+ assert.deepEqual(Array.from(r),[1,true,true,true,true]);
+});
+test("exportación conjunta incluye archivo; borrar exige confirmación y vacía almacenes",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});editarPartida('añadir',{id:routeCard('disc').id,zona:'board'},false);sistema.guardarBuild();const x=sistema.exportarTodo(),n=sistema.borrarTodo({confirmado:false}),conservado=partida.consultar().board.length;const b=sistema.borrarTodo({confirmado:true});refrescarDatos();return [x.documento.formato,x.documento.mesa.board.length,x.documento.builds.length,n.ok,conservado,b.ok,run.board.length,saved.length,run.route==null,localStorage.getItem('banco-the-bazaar-v1-mesa')===null,localStorage.getItem('banco-the-bazaar-v1-builds')===null];})()`);
+ assert.deepEqual(Array.from(r),['banco-datos-2',1,1,false,1,true,0,0,true,true,true]);
+});
+test("la guía adelanta la mesa recomendada y la compra y conserva el acceso a mesa real",()=>{
+ const run=app("rutas"),html=run(`$('#rutas').innerHTML`);
+ assert.ok(html.indexOf('Mesa recomendada')<html.indexOf('Mi mesa real'));
+ assert.ok(html.indexOf('Primera prioridad')<html.indexOf('Mi mesa real'));
+ assert.match(html,/Por conseguir/);
+ assert.match(html,/Editar mi mesa/);
+ assert.match(html,/No hay objetos en la mesa/);
+});
+
+test("el bundle que abre index.html inicia las cuatro vistas sin variables de dominio globales",()=>{
+ for(const [view,label] of [["catalogo","Catálogo"],["mesa","Mi mesa"],["builds","Builds"],["rutas","Mesa recomendada"]]){
+  const ejecutar=app(view,{},"web");
+  const r=ejecutar(`[document.getElementById('${view}').innerHTML,typeof window.BANCO,typeof window.run, typeof window.routeGuide]`);
+  assert.ok(r[0].includes(label),view);
+  assert.deepEqual(Array.from(r.slice(1)),["undefined","undefined","undefined"]);
+ }
+});
+test("el HTML autónomo arranca con las imágenes incrustadas",{skip:!fs.existsSync(path.join(__dirname,"..","Banco-The-Bazaar.html"))},()=>{
+ const ejecutar=app("rutas",{},"portatil");
+ assert.match(ejecutar(`document.getElementById("rutas").innerHTML`),/Mesa recomendada/);
+});
+
+test("cambiar la rareza de una oferta invalida la propuesta anterior",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});routeClick({routeOfferAdd:routeCard('disc').id});routeClick({routePreview:routeOffers[0].key});const propuesta=routePending;changeOffer({accion:'editar',key:routeOffers[0].key,tier:'Plata'});const r=sistema.aceptar({propuesta,modo:'arrange'});return [r.ok,r.codigo,run.board.length,routeOffers[0].tier];})()`);
+ assert.deepEqual(Array.from(r),[false,'oferta_caducada',0,'Plata']);
+});
+test("un fallo de guardado al sustituir la partida no pierde la mesa activa",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{editarPartida('añadir',{id:routeCard('disc').id,zona:'board'},false);const before=JSON.stringify(partida.consultar()),real=localStorage.setItem;localStorage.setItem=(k,v)=>{if(k.endsWith('mesa'))throw Error('quota');real(k,v)};const x=sistema.cargar({instantanea:emptyRun()});return [x.ok,x.codigo,JSON.stringify(partida.consultar())===before,archivo.consultar().length];})()`);
+ assert.deepEqual(Array.from(r),[false,'guardado_fallido',true,1]);
+});
+
+test("una alternativa poseída cubre temporalmente un objetivo y se coloca solo al previsualizar",()=>{
+ const run=app();
+ const r=run(`(()=>{const p={...emptyRun(),route:{id:routeGuide.id,branch:'auto'}};const alt=piece(routeCard('orni'));p.stash.push(alt);p.board.push({...piece(routeCard('disc')),start:0},{...piece(routeCard('gyro')),start:3});
+ const plan=routePlan(p).plan,match=routeMatches(p,plan).find(t=>t.key==='sim'),next=routeArrangement(p,plan);
+ return [!!match.owned,match.alternative?.o.key===alt.key,match.alternative?.zone,routePurchaseList(p,plan).some(t=>t.key==='sim'),next.board.some(o=>o.key===alt.key&&o.start===match.start),p.stash.some(o=>o.key===alt.key),validateRun(next)];})()`);
+ assert.deepEqual(Array.from(r),[false,true,'stash',true,true,true,true]);
+});
+test("se reservan todas las coincidencias exactas antes de asignar alternativas",()=>{
+ const run=app();
+ const r=run(`(()=>{const p={...emptyRun(),capacity:8,route:{id:routeGuide.id,branch:'auto'}};const butterfly=piece(routeCard('butterfly'));p.stash.push(butterfly);const m=routeMatches(p,routePlan(p).plan);return [m.find(t=>t.key==='butterfly').owned.o.key===butterfly.key,m.filter(t=>t.alternative?.o.key===butterfly.key).length];})()`);
+ assert.deepEqual(Array.from(r),[true,0]);
+});
+test("una sola instancia compatible no cubre dos objetivos ausentes",()=>{
+ const run=app();
+ const r=run(`(()=>{const p={...emptyRun(),capacity:6,route:{id:routeGuide.id,branch:'auto'}};p.stash.push(piece(routeCard('orni')));const m=routeMatches(p,routePlan(p).plan);return [m.filter(t=>t.alternative?.o.id===routeCard('orni').id).length,m.find(t=>t.key==='sim').alternative?.o.id===routeCard('orni').id];})()`);
+ assert.deepEqual(Array.from(r),[1,true]);
+});
+test("el objetivo todavía pendiente con alternativa disponible deja prioridad a un hueco sin cubrir",()=>{
+ const run=app();
+ const r=run(`(()=>{const p={...emptyRun(),route:{id:routeGuide.id,branch:'auto'}};p.board.push({...piece(routeCard('disc')),start:0});p.stash.push(piece(routeCard('orni')));return routePurchaseList(p,routePlan(p).plan).map(t=>t.key);})()`);
+ assert.deepEqual(Array.from(r),['gyro','sim']);
+});
+test("la pantalla muestra alternativas poseídas y permite anotar una oferta compatible",()=>{
+ const run=app();
+ const html=run(`(()=>{const p={...emptyRun(),route:{id:routeGuide.id,branch:'auto'}};p.stash.push(piece(routeCard('orni')));return routeGuideHtml(p);})()`);
+ assert.match(html,/Alternativa en tu baúl/);
+ assert.match(html,/data-route-offer-add="b5f82e87-ffb1-4cc6-a3b3-7193b5f8862a"/);
+ assert.match(html,/0 de 3 piezas conseguidas/);
+});
+
+test("los sustitutos ofrecidos caben en el tramo y nunca pisan objetivos exactos",()=>{
+ const run=app();
+ assert.equal(run(`routeGuide.layouts.filter(l=>!l.experimental).every(plan=>{
+  const p={...emptyRun(),capacity:plan.cap};
+  for(const key of Object.keys(routeGuide.items)) p.stash.push(piece(routeCard(key)));
+  const matches=routeMatches(p,plan);
+  return matches.every(t=>t.alternatives.every(key=>routeCard(key).size<=t.size)&&!!t.owned&&!t.alternative);
+ })`),true);
+});
+test("en la tienda una alternativa repetida no tiene prioridad sobre un objetivo pendiente",()=>{
+ const run=app();
+ const r=run(`(()=>{const p={...emptyRun(),route:{id:routeGuide.id,branch:'auto'}};p.board.push({...piece(routeCard('disc')),start:0});p.stash.push(piece(routeCard('orni'),'Bronce'));const plan=routePlan(p).plan;
+ return rankedRouteOffers(p,plan,[{id:routeCard('orni').id,tier:'Bronce'},{id:routeCard('gyro').id,tier:routeCard('gyro').base}]).map(x=>x.label);})()`);
+ assert.deepEqual(Array.from(r),["Objetivo pendiente","Ya tienes un sustituto"]);
+});
+test("una alternativa nueva de menor rareza no desplaza la mejor copia",()=>{
+ const run=app();
+ const r=run(`(()=>{const p={...emptyRun(),route:{id:routeGuide.id,branch:'auto'}};const best=piece(routeCard('orni'),'Plata');p.stash.push(best);const preview=projectRoutePurchase(p,{id:routeCard('orni').id,tier:'Bronce',ench:''});return [preview.ok,preview.next.board.some(o=>o.key===best.key),preview.next.stash.some(o=>o.key===preview.acquired.key),validateRun(preview.next)];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true,true]);
+});
+test("la tienda distingue los objetivos y sus alternativas y no modifica la partida",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});const html=routeOfferResults(run),before=JSON.stringify(run);routeClick({routeOfferAdd:routeCard('orni').id});return [html.includes('Alternativa a'),html.includes(routeCard('orni').id),routeOffers.length,JSON.stringify(run)===before];})()`);
+ assert.deepEqual(Array.from(r),[true,true,1,true]);
+});
+test("la capacidad máxima de ofertas tiene un único dueño y no permite desbordamiento",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});for(let i=0;i<ruta.limiteOfertas+1;i++)routeClick({routeOfferAdd:routeCard('disc').id});const rejected=ruta.oferta({accion:'añadir',id:routeCard('disc').id});return [routeOffers.length===ruta.limiteOfertas,!rejected.ok,routeOfferResults(run).includes('disabled')];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true]);
+});
+
+
+test("registrar una habilidad recomendada usa ficha y Partida sin anticipar inventario",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});const id=routeGuide.skills[0].id;const html=routeSkillsHtml(run,routePlan(run).branch);routeClick({routeSkill:id});const before=run.skills.length;const confirmation=detailActions(cards.get(id));addCard('skills');return [html.includes('data-route-skill'),before,confirmation.includes('data-add="skills"'),run.skills.length,run.skills[0].id===id,routeSkillsHtml(run,routePlan(run).branch).includes('Adquirida')];})()`);
+ assert.deepEqual(Array.from(r),[true,0,true,1,true,true]);
+});
+test("una guía no seguida no permite registrar habilidades desde su recomendación",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{const html=routeSkillsHtml(run,routePlan(run).branch);routeClick({routeSkill:routeGuide.skills[0].id});return [html.includes('data-route-skill'),run.skills.length,!!detail];})()`);
+ assert.deepEqual(Array.from(r),[false,0,false]);
+});
+
+test("Partida distingue entradas, salidas y movimientos por clave, con ocupación",()=>{
+ const run=app();
+ const r=run(`(()=>{const p=emptyRun(),disc={...piece(routeCard('disc')),start:0},gyro={...piece(routeCard('gyro')),start:1},sim=piece(routeCard('sim'));p.board=[disc,gyro];p.stash=[sim];
+ const q={...p,board:[{...disc,start:2},{...sim,start:0}],stash:[{key:gyro.key,id:gyro.id,tier:gyro.tier,ench:gyro.ench}]};
+ const d=routeChanges(p,q);return [d.toBoard.map(o=>o.key)[0]===sim.key,d.toStash.map(o=>o.key)[0]===gyro.key,d.moved[0].piece.key===disc.key,d.moved[0].from,d.moved[0].to,d.occupiedBefore,d.occupiedAfter,d.changed];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true,0,2,2,3,true]);
+});
+test("cambiar solo el orden del array no constituye una reorganización",()=>{
+ const run=app();
+ const r=run(`(()=>{const p=emptyRun();p.board=[{...piece(routeCard('disc')),start:0},{...piece(routeCard('gyro')),start:2}];const d=routeChanges(p,{...p,board:[...p.board].reverse()});return [d.changed,d.moved.length,d.toBoard.length,d.toStash.length];})()`);
+ assert.deepEqual(Array.from(r),[false,0,0,0]);
+});
+test("previsualizar solo al baúl no mueve la mesa y confirma únicamente la compra",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});editarPartida('añadir',{id:routeCard('gyro').id,zona:'board',posicion:0},false);const board=JSON.stringify(run.board);
+ routeClick({routeOfferAdd:routeCard('disc').id});routeClick({routePreview:routeOffers[0].key});routeClick({routePreviewMode:'stash'});
+ const html=routePreviewHtml(run),same=JSON.stringify(run.board)===board;
+ routeClick({routeConfirm:'stash'});return [html.includes('Mesa actual'),html.includes('Mesa si confirmas'),html.includes('Sin cambios de posición'),html.includes('Ya lo compré · solo al baúl'),same,JSON.stringify(run.board)===board,run.stash.some(o=>o.id===routeCard('disc').id)];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true,true,true,true,true]);
+});
+test("la previsualización de colocar describe las posiciones que van a cambiar y no escribe",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});editarPartida('añadir',{id:routeCard('gyro').id,zona:'board',posicion:0},false);const before=JSON.stringify(run);
+ routeClick({routeOfferAdd:routeCard('disc').id});routeClick({routePreview:routeOffers[0].key});const html=routePreviewHtml(run);return [html.includes('Cambian de posición'),html.includes('Hueco 1 → 4'),html.includes('Objetivos en mesa'),html.includes('Ya lo compré · registrar y colocar'),before===JSON.stringify(run)];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true,true,true]);
+});
+test("una reorganización sin diferencias no escribe ni ofrece confirmar",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});editarPartida('añadir',{id:routeCard('disc').id,zona:'board',posicion:0},false);routeClick({routeAction:'organize'});const html=routePreviewHtml(run);const r=sistema.aceptar({propuesta:routePending,modo:'arrange'});return [html.includes('La mesa ya está organizada'),!html.includes('data-route-confirm'),!r.ok,r.codigo];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true,'sin_cambios']);
+});
+
+test("el progreso de mesa cuenta una pieza colocada aunque haya una copia mejor en el baúl",()=>{
+ const run=app();
+ const r=run(`(()=>{const p=emptyRun();p.board.push({...piece(routeCard('disc'),'Bronce'),start:0});p.stash.push(piece(routeCard('disc'),'Oro'));const m=routePreviewProgress(p,routePlan(p).plan);return [m.exact,m.alternatives,m.total];})()`);
+ assert.deepEqual(Array.from(r),[1,0,3]);
+});
+test("la previsualización avisa cuando la compra abre una etapa automática distinta",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});editarPartida('dato',{campo:'capacity',valor:8},false);editarPartida('añadir',{id:routeCard('pill').id,zona:'stash'},false);routeClick({routeOfferAdd:routeCard('anem').id});routeClick({routePreview:routeOffers[0].key});const html=routePreviewHtml(run);return [routePlan(run).plan.id,routePending.plan.id,html.includes('Nueva etapa si confirmas'),html.includes('Motor de escudo'),run.stash.length];})()`);
+ assert.deepEqual(Array.from(r),['8-base','8-pill',true,true,1]);
+});
+test("una compra de futuro muestra solo la opción de baúl sin cambiar la mesa",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});editarPartida('dato',{campo:'capacity',valor:6},false);routeClick({routeOfferAdd:routeCard('dagger').id});routeClick({routePreview:routeOffers[0].key});const html=routePreviewHtml(run);return [html.includes('Compra al baúl'),html.includes('data-route-confirm="stash"'),!html.includes('data-route-preview-mode'),!html.includes('data-route-confirm="arrange"')];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true,true]);
+});
+test("si la compra queda en el baúl pero hay movimientos, se distingue de guardar sin reorganizar",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});editarPartida('añadir',{id:routeCard('orni').id,tier:'Plata',zona:'stash'},false);routeClick({routeOfferAdd:routeCard('orni').id});routeClick({routePreview:routeOffers[0].key});const a=routePreviewHtml(run);routeClick({routePreviewMode:'stash'});const b=routePreviewHtml(run);return [a.includes('Ya lo compré · al baúl y reorganizar'),a.includes('data-route-preview-mode="stash"'),b.includes('Ya lo compré · solo al baúl'),b.includes('Sin entradas'),run.stash.length];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true,true,1]);
+});
+
+test("cancelar la comparación conserva la oferta, la mesa y el guardado",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});const before=JSON.stringify(run),stored=localStorage.getItem('banco-the-bazaar-v1-mesa');routeClick({routeOfferAdd:routeCard('disc').id});routeClick({routePreview:routeOffers[0].key});routeClick({routePreviewMode:'stash'});routeClick({routeAction:'cancelPreview'});return [routePending===null,routeOffers.length,JSON.stringify(run)===before,localStorage.getItem('banco-the-bazaar-v1-mesa')===stored];})()`);
+ assert.deepEqual(Array.from(r),[true,1,true,true]);
+});
+test("una propuesta de reordenación inválida devuelve un error antes de comparar",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});const base=JSON.stringify(run);const result=sistema.aceptar({propuesta:{base,next:{name:"incompleta"}},modo:'arrange'});return [result.ok,result.codigo,JSON.stringify(run)===base];})()`);
+ assert.deepEqual(Array.from(r),[false,'partida_invalida',true]);
+});
+
+test("registrar desde la ruta abre una ficha real sin cambiar inventario ni ofertas",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});cambiarFiltros({tier:'Oro'});const id=routeCard('disc').id,before=JSON.stringify(run);routeClick({routeRegister:id});const provisional=[detail?.tier,JSON.stringify(run)===before,routeOffers.length];cambiarFicha({tier:'Plata'});addCard('board');return [...provisional,run.board.length,run.board[0].tier,routeOffers.length,location.hash];})()`);
+ assert.deepEqual(Array.from(r),['Bronce',true,0,1,'Plata',0,'#rutas']);
+});
+test("la ruta muestra el baúl completo y permite mover una pieza sin navegación",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});const c=byEnglish.get('Refrigerator');const added=editarPartida('añadir',{id:c.id,zona:'stash'},false);const key=added.adquirida.key;const html=routeGuideHtml(run);selectMesaPiece('stash',key);movePiece(selected,'board');return [html.includes(c.es),html.includes('Baúl real'),run.board.some(o=>o.key===key),run.stash.length,location.hash,$('#rutas').innerHTML.includes(c.es)];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true,0,'#rutas',true]);
+});
+test("la consulta rápida acepta ambos idiomas y no cambia los filtros principales",()=>{
+ const run=app();
+ const r=run(`(()=>{cambiarFiltros({hero:'Jules',tier:'Oro',q:'arroz'});const before=JSON.stringify(filters);const a=consulta.buscarNombre({texto:'Simulador de caida',tipo:'Objeto',maximo:12}),b=consulta.buscarNombre({texto:'Freefall Simulator',tipo:'Objeto',maximo:12});return [a[0].id===routeCard('sim').id,b[0].id===routeCard('sim').id,JSON.stringify(consulta.consultar())===before];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true]);
+});
+test("la ruta permite avanzar los contadores por separado y respeta el máximo",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});const b=run.capacity;routeClick({routeIncrement:'day'});routeClick({routeIncrement:'level'});routeClick({routeIncrement:'capacity'});const progress=[run.day,run.level,run.capacity===b+1,routePlan(run).plan.cap];editarPartida('dato',{campo:'capacity',valor:10},false);routeClick({routeIncrement:'capacity'});return [...progress,run.capacity,run.board.length];})()`);
+ assert.deepEqual(Array.from(r),[2,2,true,5,10,0]);
+});
+test("una guía no seguida no permite registrar objetos ni avanzar contadores",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{const html=routeGuideHtml(run);routeClick({routeRegister:routeCard('disc').id});routeClick({routeIncrement:'day'});return [html.includes('data-route-inventory-search'),!!detail,run.day,run.board.length];})()`);
+ assert.deepEqual(Array.from(r),[false,false,1,0]);
+});
+
+test("subir rareza y mover en ruta conserva identidad y encantamiento",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});const x=editarPartida('añadir',{id:routeCard('disc').id,tier:'Bronce',ench:'Shiny',zona:'board',posicion:0},false);selectMesaPiece('board',x.adquirida.key);upgradeSelected();const html=$('#rutas').innerHTML;movePiece(selected,'stash');const o=run.stash[0];return [html.includes('Subir a Oro'),o.key===x.adquirida.key,o.tier,o.ench,run.board.length,location.hash];})()`);
+ assert.deepEqual(Array.from(r),[true,true,'Plata','Shiny',0,'#rutas']);
+});
+test("el buscador de inventario y el de ofertas mantienen propósitos separados",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});routeSearch({id:'route-register-search',value:'Freefall Simulator'});routeSearch({id:'route-search',value:'Clockwork Disc'});return [routeRegisterResults().includes('data-route-register'),routeRegisterResults().includes(routeCard('sim').id),!routeRegisterResults().includes('data-route-offer-add'),routeOfferResults(run).includes(routeCard('disc').id),routeOffers.length,run.board.length];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true,true,0,0]);
+});
+test("no se inventa un día o nivel desconocido al pulsar avanzar",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});editarPartida('dato',{campo:'day',valor:null},false);routeClick({routeIncrement:'day'});return [run.day,routeCounter(run,'day','Día').includes('disabled'),run.level];})()`);
+ assert.deepEqual(Array.from(r),[null,true,1]);
+});
+test("cancelar la eliminación de una instancia en ruta conserva inventario",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});const x=editarPartida('añadir',{id:routeCard('disc').id,zona:'stash'},false);selectMesaPiece('stash',x.adquirida.key);window.confirm=()=>false;actions.removePiece();return [run.stash.length,run.stash[0].key===x.adquirida.key,$('#rutas').innerHTML.includes('Baúl real')];})()`);
+ assert.deepEqual(Array.from(r),[1,true,true]);
+});
+test("el salto de hueco conserva posición e invalida una propuesta de compra antigua",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});const x=editarPartida('añadir',{id:routeCard('disc').id,zona:'board',posicion:2},false);routeClick({routeOfferAdd:routeCard('sim').id});routeClick({routePreview:routeOffers[0].key});const proposal=routePending;routeClick({routeIncrement:'capacity'});const error=sistema.aceptar({propuesta:proposal,modo:'arrange'});return [run.capacity,run.board[0].start,run.board[0].key===x.adquirida.key,routePending===null,error.codigo,routeOffers.length];})()`);
+ assert.deepEqual(Array.from(r),[5,2,true,true,'propuesta_caducada',1]);
+});
+
+test("el grafo incluye cada instancia de mesa y habilidad y excluye el baúl",()=>{
+ const run=app();
+ const r=run(`(()=>{const p=preset(originals[0]);p.stash.push(piece(routeCard('disc')));const g=graphData(p);return [g.nodes.length,p.board.length+p.skills.length,new Set(g.nodes.map(n=>n.key)).size,g.nodes.some(n=>n.key===p.stash[0].key),g.edges.every(e=>g.nodes.some(n=>n.key===e.from)&&g.nodes.some(n=>n.key===e.to)),g.edges.length===g.relations.reduce((n,r)=>n+r.from.length*r.to.length,0)];})()`);
+ assert.deepEqual(Array.from(r),[10,10,10,false,true,true]);
+});
+test("el grafo contiene la ficha de cada instancia y el detalle textual de todas las relaciones",()=>{
+ const run=app();
+ const html=run(`readingPanel(preset(originals[1]),false)`);
+ assert.match(html,/Grafo de sinergias/);
+ assert.match(html,/class="synergy-graph/);
+ assert.match(html,/class="graph-edge/);
+ assert.match(html,/data-graph-focus/);
+ assert.match(html,/Corazón de Dragón/);
+ assert.match(html,/data-ficha-tier="Legendaria"/);
+ assert.match(html,/Detalle de relaciones/);
+});
+test("despegues y aterrizajes propios disparan los efectos de escalado de la ruta",()=>{
+ const run=app();
+ const r=run(`(()=>{const p={...emptyRun(),capacity:4};p.board=[{...piece(routeCard('disc')),start:0},{...piece(routeCard('gyro')),start:1},{...piece(routeCard('plane')),start:2},{...piece(routeCard('glue')),start:3}];const r=boardRelations(p),contains=(a,b)=>r.some(e=>e.from.some(o=>o.id===routeCard(a).id)&&e.to.some(o=>o.id===routeCard(b).id));return [contains('disc','gyro'),contains('disc','glue'),contains('plane','glue')];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true]);
+});
+test("Corazón de Dragón tiene conexiones de quemadura con el motor y el dron",()=>{
+ const run=app();
+ const r=run(`(()=>{const p=preset(originals[1]),relations=boardRelations(p),name=o=>cards.get(o.id).en;return [relations.some(e=>e.kind==='burn'&&e.from.some(o=>name(o)==='Dragon Heart')&&e.to.some(o=>name(o)==='Flame Jet Drone')),relations.some(e=>e.kind==='charge'&&e.to.some(o=>name(o)==='Dragon Heart')&&e.from.some(o=>name(o)==='Balloon Engine')),relations.some(e=>e.kind==='haste'&&e.from.some(o=>name(o)==='Anemometer')&&e.to.some(o=>name(o)==='Flame Jet Drone'))];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true]);
+});
+
+test("el grafo considera quemadura de encantamiento y la relación propia de veneno",()=>{
+ const run=app();
+ const r=run(`(()=>{const p=preset(originals[1]),g=graphData(p),drone=p.board.find(o=>cards.get(o.id).en==='Flame Jet Drone');return [g.edges.some(e=>e.from===drone.key&&e.to===drone.key&&e.kind==='poison'&&e.conditional),g.edges.filter(e=>e.kind==='burn').length>0,activationGroups(p).groups.some(x=>x.pieces.some(o=>o.key===drone.key))];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true]);
+});
+test("una habilidad sola aparece en el grafo aunque no haya objetos o aristas",()=>{
+ const run=app();
+ const r=run(`(()=>{const p=emptyRun(),c=cards.get(routeGuide.skills[0].id);p.skills.push(piece(c));const g=graphData(p),h=readingPanel(p,false);return [g.nodes.length,g.edges.length,h.includes(c.es),h.includes('Sin conexiones')];})()`);
+ assert.deepEqual(Array.from(r),[1,0,true,true]);
+});
+test("la lectura se recalcula al mover una instancia y muestra el mismo identificador",()=>{
+ const run=app();
+ const r=run(`(()=>{const p={...emptyRun(),capacity:5};const sim={...piece(routeCard('sim')),start:0},disc={...piece(routeCard('disc')),start:2};p.board=[sim,disc];const a=graphData(p);const q={...p,board:[sim,{...disc,start:4}]};const b=graphData(q);return [a.edges.some(e=>e.from===sim.key&&e.to===disc.key&&e.kind==='flight'),b.edges.some(e=>e.from===sim.key&&e.to===disc.key&&e.kind==='flight'),a.nodes.map(n=>n.key).join()===b.nodes.map(n=>n.key).join()];})()`);
+ assert.deepEqual(Array.from(r),[true,false,true]);
+});
+test("la ruta activa y la ficha de build incluyen el grafo con las cartas reales",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{routeClick({routeAction:'follow'});editarPartida('añadir',{id:routeCard('disc').id,zona:'board'},false);rutasView();const route=$('#rutas').innerHTML;previewId=originals[1].id;buildsView();const build=$('#builds').innerHTML;return [route.includes('synergy-graph'),route.includes('data-graph-node'),route.includes('data-route-scroll="graph"'),build.includes('synergy-graph'),build.includes('Corazón de Dragón')];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true,true,true]);
+});
+test("los marcos mantienen su relación de aspecto y el arte no se recorta en mesas",()=>{
+ const css=fs.readFileSync(path.join(__dirname,"..","app","juego.css"),"utf8"),routes=fs.readFileSync(path.join(__dirname,"..","app","rutas.css"),"utf8");
+ assert.match(css,/\.size-1\s*\{--ratio:\.5/);assert.match(css,/\.size-2\s*\{--ratio:1;/);assert.match(css,/\.size-3\s*\{--ratio:1\.5/);
+ assert.match(css,/\.board-card \.native-art\{width:100%;height:auto\}/);
+ assert.match(css,/\.native-art img\{object-fit:contain/);
+ assert.match(css,/\.board-word\{position:static/);
+ assert.match(routes,/\.route-tile \.native-art\{width:100%;height:auto\}/);
+ assert.match(routes,/\.route-tile-label\{position:static/);
+});
+
+test("una build guardada abre el grafo de su propia instantánea, no el inventario actual",()=>{
+ const run=app("mesa");
+ const r=run(`(()=>{const o=editarPartida('añadir',{id:routeCard('disc').id,zona:'board'},false);sistema.guardarBuild();refrescarDatos();editarPartida('quitar',{zone:'board',key:o.adquirida.key},false);previewId=saved[0].key;buildsView();return [run.board.length,previewRun.board.length,$('#builds').innerHTML.includes('data-graph-node="'+o.adquirida.key+'"'),$('#builds').innerHTML.includes('data-ficha-tier')];})()`);
+ assert.deepEqual(Array.from(r),[0,1,true,true]);
+});
+test("consultar una ficha del grafo conserva la variante y no ofrece añadir a la partida",()=>{
+ const run=app("rutas");
+ const r=run(`(()=>{const c=routeCard('disc'),before=JSON.stringify(run);openCard(c.id,null,{tier:'Oro',ench:'Shiny'},true);return [detail.tier,detail.ench,detail.routeInspect,detailActions(c).includes('Cerrar ficha'),!detailActions(c).includes('data-add'),JSON.stringify(run)===before];})()`);
+ assert.deepEqual(Array.from(r),['Oro','Shiny',true,true,true,true]);
+});
+test("el resaltado del grafo aísla las aristas de la ficha seleccionada y permite restaurarlas",()=>{
+ const run=app();
+ const r=run(`(()=>{const el=(dataset)=>({dataset,hidden:false,classes:new Set(),attrs:{'aria-pressed':'false'},classList:{toggle(name,on){if(on)this.owner.classes.add(name);else this.owner.classes.delete(name);},owner:null},setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]}});
+ const nodes=[el({graphNode:'a',graphName:'A'}),el({graphNode:'b',graphName:'B'}),el({graphNode:'c',graphName:'C'})],edges=[el({from:'a',to:'b',edgeLabel:'Prisa',edgeConditional:'false'}),el({from:'b',to:'c',edgeLabel:'Carga',edgeConditional:'true'})],buttons=[el({graphFocus:''}),el({graphFocus:'a'})],status={},details={};
+ for(const x of [...nodes,...edges,...buttons])x.classList.owner=x;
+ const root={querySelectorAll(s){return s==='.graph-edge'?edges:s==='.graph-node'?nodes:buttons},querySelector(s){return s==='.graph-status'?status:details}};buttons[1].closest=()=>root;buttons[0].closest=()=>root;
+ focusGraph(buttons[1]);const selected=[edges[0].classes.has('graph-highlight'),edges[1].classes.has('graph-muted'),nodes[2].classes.has('graph-muted'),details.innerHTML.includes('Prisa')];focusGraph(buttons[0]);return [...selected,edges.every(x=>!x.classes.has('graph-muted')),details.hidden];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true,true,true,true]);
+});
+
+test("el catálogo usa el número real de huecos para dimensionar cada ficha",()=>{
+ const ejecutar=app();
+ const r=ejecutar(`[1,2,3].map(n=>{const c=data.cartas.find(c=>c.size===n);return [catalogCard(c).includes('class="card size-'+n+'"'),nativeArt(c,c.base).includes('native-art size-'+n)]})`);
+ assert.deepEqual(JSON.parse(JSON.stringify(r)),[[true,true],[true,true],[true,true]]);
+});
+test("el grafo reserva anchura proporcional a las fichas y escala las coordenadas con el hueco",()=>{
+ const ejecutar=app();
+ const r=ejecutar(`(()=>{const p={...emptyRun(),capacity:6};p.board=[1,2,3].map((n,i)=>({...piece(data.cartas.find(c=>c.size===n)),start:[0,1,3][i]}));const g=graphData(p),l=graphLayout(g.nodes,false),w=g.nodes.map(o=>l.positions.get(o.key).w);return [w[0]<w[1]&&w[1]<w[2],w[2]>=320,synergyGraph(g).includes('calc(var(--game-slot) *'),synergyGraph(g).includes('native-art size-3')];})()`);
+ assert.deepEqual(Array.from(r),[true,true,true,true]);
+});
+test("mesa, catálogo, baúl, ficha y grafo usan la unidad del juego; miniaturas preservan el tamaño",()=>{
+ const css=fs.readFileSync(path.join(__dirname,"..","app","juego.css"),"utf8"),routes=fs.readFileSync(path.join(__dirname,"..","app","rutas.css"),"utf8");
+ assert.match(css,/--game-slot:clamp\(74px,8vw,164px\)/);
+ assert.match(css,/--game-card-height:calc\(2 \* var\(--game-slot\)\)/);
+ assert.match(css,/width:calc\(var\(--game-slot\) \* var\(--card-span\)\)/);
+ assert.match(css,/repeat\(var\(--cap\),var\(--game-slot\)\)/);
+ assert.match(routes,/repeat\(var\(--cap\),var\(--game-slot\)\)/);
+ assert.match(css,/\.card-thumb \.native-art\{width:calc\(var\(--game-thumb-slot\) \* var\(--card-span\)\)/);
+ const ejecutar=app();
+ const r=ejecutar(`(()=>{const c=routeCard('delta'),p=emptyRun();p.stash.push(piece(c));return [pieceStrip(p,'stash',false).includes('strip-card size-3'),thumbArt(c,c.base).includes('native-art size-3')];})()`);
+ assert.deepEqual(Array.from(r),[true,true]);
 });

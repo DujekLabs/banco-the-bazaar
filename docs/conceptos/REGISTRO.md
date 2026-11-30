@@ -9,17 +9,27 @@
 | Archivo de builds | Conservar una copia de una partida que se pueda recuperar. | Clave de la copia e instantánea independiente con el estado de la partida al guardarla. | [Archivo de builds](archivo-de-builds.md) |
 | Build objetivo | Saber qué piezas faltan para reunir una composición elegida. | Nombre y lista de variantes buscadas, incluidas sus repeticiones. | [Build objetivo](build-objetivo.md) |
 | Ruta de build | Orientar las compras, mejoras y disposición durante una partida. | Guía editorial, etapas por huecos, ramas, objetivos, alternativas y prioridades; selección de ruta y variante. | [Ruta de build](ruta-de-build.md) |
+| Tus datos | Permitir exportar y borrar todos los datos propios. | Ninguna copia persistente; petición y confirmación temporales. | [Tus datos](tus-datos.md) |
 
 ## Dónde vive en el código
 
-| Concepto | Módulo | Almacén o cálculo | Deuda observada |
-|---|---|---|---|
-| Banco de cartas | [preparar_web.py](../../tools/preparar_web.py), [modelo.js](../../app/modelo.js) | [catalogo-es.json](../../banco/catalogo-es.json) y [arte por ID](../../banco/imagenes/). El JS de la web, el CSV y el HTML portátil contienen representaciones derivadas. | El repositorio solo reproduce el tramo del JSON a la web. El generador incluido tampoco reconstruye el CSV. |
-| Consulta del catálogo | [catalogo.js](../../app/catalogo.js), [inicio.js](../../app/inicio.js) | Estado temporal en memoria. Índice y recuentos derivados del banco. | El vocabulario de mecánicas está repartido entre búsqueda y resaltado de fichas. |
-| Ficha de carta | [fichas.js](../../app/fichas.js), [catalogo.js](../../app/catalogo.js), [inicio.js](../../app/inicio.js) | Memoria del navegador. [Recursos de interfaz](../../app/interfaz/) y [estilos del juego](../../app/juego.css). | La rareza inicial se resuelve en dos lugares al abrir la vista rápida y el diálogo. |
-| Partida | [modelo.js](../../app/modelo.js), [mesa.js](../../app/mesa.js), [inicio.js](../../app/inicio.js) | Entrada local `banco-the-bazaar-v1-mesa`. Intercambio manual por fichero `banco-mesa-1`. | La recuperación contrasta la partida con las cartas actuales aunque lleve una versión anterior. |
-| Lectura de mesa | [lectura.js](../../app/lectura.js), presentada por [mesa.js](../../app/mesa.js) | Reglas de efectos reconocidos, vecinos, temperaturas, relaciones y tiempos base calculados en memoria al dibujar la mesa. | Cobertura parcial de efectos; no se simula el combate ni los encantamientos. |
-| Build ganadora | [modelo.js](../../app/modelo.js), [mesa.js](../../app/mesa.js), [catalogo.js](../../app/catalogo.js) | Definiciones `originals` incluidas en la aplicación. La vista se obtiene con `preset`. | Las definiciones enlazan piezas por el nombre inglés. |
-| Archivo de builds | [modelo.js](../../app/modelo.js), [mesa.js](../../app/mesa.js) | Entrada local `banco-the-bazaar-v1-builds`. | La aplicación mezcla en la misma lista guardados explícitos y copias de conservación. La exportación abarca la partida activa. |
-| Build objetivo | [mesa.js](../../app/mesa.js), [modelo.js](../../app/modelo.js) | `goal` dentro de la partida. El progreso se recalcula en memoria. | El mismo objeto persistido conserva el inventario y describe el objetivo. El progreso se calcula aparte. |
-| Ruta de build | [rutas-datos.js](../../app/rutas-datos.js), [rutas.js](../../app/rutas.js), [rutas-vista.js](../../app/rutas-vista.js) | Definición editorial por ID del banco; selección `route` de la partida; ofertas temporales. Recomendación y previsualización derivadas. | Piloto Stelle; no estima probabilidades, precios ni resultado de combate. |
+| Concepto | Módulo dueño | Almacén o cálculo |
+|---|---|---|
+| Banco de cartas | [banco.cjs](../../app/conceptos/banco.cjs), [datos.js](../../app/datos.js) | Lote inmutable de [catalogo-es.json](../../banco/catalogo-es.json), arte por ID. |
+| Consulta del catálogo | [consulta.cjs](../../app/conceptos/consulta.cjs) | Filtros temporales propios; índice, resultados y orden derivados. |
+| Ficha de carta | [ficha.cjs](../../app/conceptos/ficha.cjs) | Selección temporal de variante y contexto. |
+| Partida | [partida.cjs](../../app/conceptos/partida.cjs) | Estado de inventario independiente. Guardado compatible con la clave local `banco-the-bazaar-v1-mesa`. |
+| Lectura de mesa | [lectura.cjs](../../app/conceptos/lectura.cjs) | Reglas, relaciones y temperaturas derivadas de la disposición proyectada. |
+| Build ganadora | [ganadoras.cjs](../../app/conceptos/ganadoras.cjs) | Definiciones editoriales enlazadas por ID estable del banco. |
+| Archivo de builds | [archivo.cjs](../../app/conceptos/archivo.cjs) | Instantáneas independientes, clave local `banco-the-bazaar-v1-builds`. |
+| Build objetivo | [objetivo.cjs](../../app/conceptos/objetivo.cjs) | Requisitos propios; progreso derivado de las posesiones proyectadas. |
+| Ruta de build | [ruta.cjs](../../app/conceptos/ruta.cjs), [ruta-datos.cjs](../../app/conceptos/ruta-datos.cjs) | Guía editorial, elección y ofertas; etapa, prioridades e intenciones derivadas. |
+| Tus datos | [tus-datos.cjs](../../app/conceptos/tus-datos.cjs) | Exportación conjunta y autorización explícita de borrado; sin almacén duplicado. |
+
+## Biblias 2.3.0
+
+[Configuración de arquitectura](../../.biblias.json). Los diez conceptos tienen módulos con responsabilidad exclusiva. La [sincronización ejecutable](../../app/sincronizaciones/sistema.cjs) recibe las interfaces de los dueños y coordina persistencia, selección y acciones con resultado nombrado e identificador de flujo. La raíz de composición [app/composicion](../../app/composicion) monta las instancias, proyecta los datos para las vistas y traduce los eventos de la interfaz en acciones. [base.cjs](../../app/comunes/base.cjs) solo contiene primitivas genéricas.
+
+El archivo `app/aplicacion.js` es un artefacto generado reproducible por [ensamblar_web.py](../../tools/ensamblar_web.py), no el código fuente que se modifica. Mantiene cada módulo en su propio ámbito y permite abrir la web desde un fichero local. En el alcance de código fuente, la comprobación de arquitectura excluye el ensamblado generado y el código de pruebas. La configuración no registra excepciones de deuda automática. El comprobador 2.3.0 incorpora también la revisión básica de seguridad; los hallazgos manuales siguen documentados en el [informe vigente](../auditoria/AUDITORIA-2026-12-01.md).
+
+La [auditoría de arranque](../arquitectura/DEUDAS-BIBLIAS-2.0.md) conserva las evidencias históricas. El [cierre local](../arquitectura/CIERRE-BIBLIAS-2.0.md) documenta los cambios y las verificaciones.

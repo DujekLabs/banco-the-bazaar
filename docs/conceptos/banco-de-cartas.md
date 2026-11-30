@@ -26,3 +26,7 @@ La captura del 30 de noviembre de 2026 contiene 824 IDs distintos. De ellos, 672
 
 - [Preparar consulta](../sincronizaciones/preparar-consulta.md)
 - [Mostrar variante](../sincronizaciones/mostrar-variante.md)
+
+### Comprobación contra el cliente instalado (30/11/2026)
+
+La base actualizada del juego se consulta en la caché local `prod/cache/GameData.db`, no en la base inicial incluida en Steam. Su SHA-256 coincide con `sha256_datos` del lote; la traducción `prod/cache/translations/es-ES.bytes` coincide con `sha256_traduccion`. Se comprobó que los 824 IDs existen, que los huecos de los 515 objetos coinciden con Size y que las 824 imágenes conservan su huella de extracción. El cliente contiene 3.445 registros de cartas/eventos y 9.263 entradas de traducción española. El catálogo actual es una selección de objetos/habilidades de Stelle, Jules y comunes, no la totalidad de héroes, eventos ni textos. Los archivos originales de marco se identifican en cardframes_assets_all.bundle; el marco grande tiene márgenes transparentes en su rectángulo de textura de 1024×512, con una parte visible de aproximadamente 726×498. Los objetos no adquieren tamaño de mesa a partir de su textura cuadrada.

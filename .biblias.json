@@ -1,0 +1,91 @@
+{
+  "registro": "docs/conceptos/REGISTRO.md",
+  "codigo": [
+    "app",
+    "tools"
+  ],
+  "conceptos": {
+    "Banco de cartas": {
+      "rutas": [
+        "app/conceptos/banco.cjs",
+        "app/datos.js",
+        "tools/preparar_web.py"
+      ]
+    },
+    "Consulta del catálogo": {
+      "rutas": [
+        "app/conceptos/consulta.cjs"
+      ]
+    },
+    "Ficha de carta": {
+      "rutas": [
+        "app/conceptos/ficha.cjs"
+      ]
+    },
+    "Partida": {
+      "rutas": [
+        "app/conceptos/partida.cjs"
+      ]
+    },
+    "Lectura de mesa": {
+      "rutas": [
+        "app/conceptos/lectura.cjs"
+      ]
+    },
+    "Build ganadora": {
+      "rutas": [
+        "app/conceptos/ganadoras.cjs"
+      ]
+    },
+    "Archivo de builds": {
+      "rutas": [
+        "app/conceptos/archivo.cjs"
+      ]
+    },
+    "Build objetivo": {
+      "rutas": [
+        "app/conceptos/objetivo.cjs"
+      ]
+    },
+    "Ruta de build": {
+      "rutas": [
+        "app/conceptos/ruta.cjs",
+        "app/conceptos/ruta-datos.cjs"
+      ]
+    },
+    "Tus datos": {
+      "rutas": [
+        "app/conceptos/tus-datos.cjs"
+      ]
+    }
+  },
+  "sincronizaciones": {
+    "rutas": [
+      "app/sincronizaciones"
+    ]
+  },
+  "comunes": {
+    "rutas": [
+      "app/comunes"
+    ]
+  },
+  "raiz_composicion": {
+    "rutas": [
+      "index.html",
+      "app/composicion",
+      "tools/ensamblar_web.py"
+    ]
+  },
+  "ignorar": [
+    "node_modules",
+    "build",
+    "dist",
+    "test",
+    "tests",
+    "__tests__",
+    "__pycache__",
+    "probar_web.cjs",
+    "aplicacion.js"
+  ],
+  "deudas": []
+}

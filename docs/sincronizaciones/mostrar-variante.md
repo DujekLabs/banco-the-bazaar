@@ -8,4 +8,4 @@
 
 Consultar Arrocera de plata conserva los mismos segundos en la vista rápida y en el detalle. Cambiar de variante en el diálogo actualiza el panel. La mesa se edita entrando en el detalle de la pieza seleccionada.
 
-Implementación en [fichas.js](../../app/fichas.js) y [catalogo.js](../../app/catalogo.js).
+Implementación en [ficha.cjs](../../app/conceptos/ficha.cjs) y [fichas.js](../../app/composicion/fichas.js).
