@@ -39,6 +39,9 @@ function fits(p,item,pos,omit=null){
  return Number.isInteger(pos)&&pos>=0&&end<=p.capacity&&!p.board.some(other=>other.key!==omit&&other.start<end&&other.start+cards.get(other.id).size>pos);
 }
 function freePos(p,item){for(let i=0;i<p.capacity;i++)if(fits(p,item,i))return i;return -1;}
+function placementPosition(p,item,requested=null){
+ return requested===null?freePos(p,item):fits(p,item,requested)?requested:-1;
+}
 function validateRun(p){
  if(!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>100||!["Stelle","Jules"].includes(p.hero)||!Number.isInteger(p.capacity)||p.capacity<1||p.capacity>10)return false;
  if(![p.day,p.level].every(n=>n===null||Number.isInteger(n)&&n>=1&&n<=99)||typeof p.notes!=="string"||p.notes.length>12000||!p.sockets||typeof p.sockets!=="object"||Array.isArray(p.sockets))return false;

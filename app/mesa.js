@@ -95,12 +95,15 @@ function buildsView(){
  paintArt(el);
 }
 function editRun(fn){const p=structuredClone(run),error=fn(p);if(typeof error==="string"){notice(error);return false;}setRun(p);runEditor();return true;}
+function boardAddPosition(id){
+ return placementPosition(run,{id},picking==="board"?pickPosition:null);
+}
 function addCard(zone){
  const c=cards.get(detail.id),o=piece(c,detail.tier,detail.ench);
  if(!editRun(p=>{
   if(zone==="board"){
-   const pos=picking==="board"&&pickPosition!==null?pickPosition:freePos(p,o);
-   if(!fits(p,o,pos))return "Faltan huecos contiguos en esa posición. Puedes guardar el objeto en el baúl.";
+   const pos=boardAddPosition(c.id);
+   if(pos<0)return "Faltan huecos contiguos en esa posición. Puedes guardar el objeto en el baúl.";
    o.start=pos;
   }
   p[zone].push(o);

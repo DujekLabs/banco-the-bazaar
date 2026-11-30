@@ -22,6 +22,8 @@ La búsqueda tolera tildes, nombres ES/EN, etiquetas y palabras del efecto. «Ra
 
 Las categorías de efecto se infieren del texto del banco. Búsqueda y color de las palabras emplean listas distintas. «Destacadas» deriva un recuento de las builds ganadoras documentadas, con una presencia como máximo por build y carta. Si se selecciona un héroe, cuenta sus builds. Desempata por nombre en castellano y prioriza coincidencias de nombre cuando hay búsqueda. Indica el número de builds junto a las piezas coincidentes. Las piezas sin presencia documentada se muestran por nombre; los guardados del jugador permanecen en su archivo y las habilidades históricas que faltan por identificar no se contabilizan.
 
+Al abrir el selector desde un hueco de la mesa, la disponibilidad de espacio se calcula para esa posición concreta. Si se abre desde el botón «Objeto», se calcula para cualquier tramo libre. La opción temporal «Solo objetos que caben» afecta a los objetos, no a las habilidades ni al catálogo fuera del selector.
+
 ## Sincronizaciones
 
 - [Preparar consulta](../sincronizaciones/preparar-consulta.md)

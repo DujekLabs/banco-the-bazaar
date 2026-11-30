@@ -10,12 +10,14 @@ function nativeArt(c,tier,lazy=true) {
 
 function catalogCard(c,featuredCount=0) {
   const tier=rarityFor(c);
+  const fit=picking==="board"&&c.tipo==="Objeto"?boardAddPosition(c.id)>=0:null;
   return `<button class="card" data-card="${c.id}" aria-label="Ver ${esc(c.es)}, ${esc(groups(c))}, ${tier}">
     <span class="art-stage">${nativeArt(c,tier)}</span>
     <span class="card-copy"><strong>${esc(c.es)}</strong><span class="card-badges">
     <span class="origin ${c.heroes.includes("Common")?"shared":""}">${esc(groups(c))}</span>
     <span>${cardSize(c)}</span><span class="rarity ${norm(tier)}"><i></i>${tier}</span>
     ${c.especial?'<span>Especial</span>':""}
+    ${fit!==null?`<span class="fit-badge ${fit?"fits":"does-not-fit"}">${icon(fit?"check":"board")} ${fit?"Cabe":"No cabe"}</span>`:""}
     ${featuredCount?`<span class="featured-count">${icon("trophy")} ${featuredCount} ${featuredCount===1?"build ganadora":"builds ganadoras"}</span>`:""}</span></span></button>`;
 }
 

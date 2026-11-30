@@ -135,6 +135,15 @@ select option {color:var(--ink);background:#241e28}
 .card-badges .featured-count {color:#f2cc8a;border-color:#9a774a;display:inline-flex;align-items:center;gap:4px}
 .featured-count .ico {width:12px;height:12px}
 .catalog-showcase {margin-top:32px}
+.pick-banner {flex-wrap:wrap}
+.pick-context {font-size:12px;color:var(--sub);margin-top:4px}
+.fit-option {display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+.fit-option input {accent-color:#b4d2a3;width:17px;height:17px}
+.card-badges .fit-badge {display:inline-flex;align-items:center;gap:4px}
+.fit-badge .ico,.placement-info .ico {width:14px;height:14px}
+.card-badges .fits,.placement-info.fits {color:#c2dfa9;border-color:#617d58}
+.card-badges .does-not-fit,.placement-info.does-not-fit {color:#f0cb8f;border-color:#a58252}
+.placement-info {flex:1 0 100%;font-size:12px;line-height:1.4}
 .selection {margin-top:13px;padding:12px;background:#2b222c;border:1px solid #75616e;border-radius:8px}
 .selection .action-row {align-items:center}
 .selection .primary,.selection .outline {min-height:39px}

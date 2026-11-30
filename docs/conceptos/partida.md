@@ -12,7 +12,7 @@ Colocar o mover (pieza, zona, posición) → distribución válida o rechazo por
 
 ## Prueba de comportamiento
 
-Con cuatro huecos y una pieza mediana en los huecos 1 y 2, cabe otra mediana en los huecos 3 y 4. Un objeto adicional puede quedarse en el baúl. Mover una pieza al tablero mantiene su variante y su identidad.
+Con cuatro huecos y una pieza mediana en los huecos 1 y 2, cabe otra mediana en los huecos 3 y 4. Un objeto adicional puede quedarse en el baúl. Mover una pieza al tablero mantiene su variante y su identidad. Con dos huecos libres separados, un objeto mediano no cabe; si el jugador pide un hueco concreto, tampoco se desplaza automáticamente a otro tramo libre.
 
 ## Alcance
 

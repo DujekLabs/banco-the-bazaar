@@ -14,4 +14,8 @@ Con Python 3.10 o posterior, ejecuta `python tools/preparar_web.py` después de 
 
 Al publicar cambios en JavaScript o CSS, actualiza el parámetro `v` de sus referencias en `index.html` para que los navegadores soliciten los archivos nuevos. El generador de HTML portátil admite esas referencias versionadas.
 
+## Pruebas
+
+Con Node.js 18 o posterior, ejecuta `node --test tools/probar_web.cjs` para comprobar colocaciones, selector, fichas y comparación de objetivos.
+
 The Bazaar y las ilustraciones de las cartas pertenecen a sus respectivos titulares. Proyecto de aficionados independiente.

@@ -66,7 +66,12 @@ const actions={
 document.addEventListener("click",e=>{
  const el=e.target.closest("button,a[data-nav]");if(!el||el.disabled)return;
  const d=el.dataset;
- if("nav" in d){picking=null;if(d.nav==="builds"){previewId=null;if(currentView()==="builds")buildsView();}return;}
+ if("nav" in d){
+  const wasPicking=Boolean(picking);picking=null;
+  if(d.nav==="catalogo"&&wasPicking&&currentView()==="catalogo")catalog();
+  if(d.nav==="builds"){previewId=null;if(currentView()==="builds")buildsView();}
+  return;
+ }
  if("act" in d){actions[d.act]?.();return;}
  if("slide" in d){slide=(slide+Number(d.slide)+originals.length)%originals.length;$("#escaparate").innerHTML=heroHtml();paintArt($("#escaparate"));return;}
  if("preview" in d){previewId=d.preview;go("builds");return;}
