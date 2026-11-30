@@ -1,9 +1,19 @@
 "use strict";
-const defaults={q:"",hero:"",shared:true,kind:"",size:"",tier:"",tag:"",effect:"",pool:"normal",sort:"featured",page:1};
+const defaults={q:"",hero:"",shared:true,kind:"Objeto",size:"",tier:"",tag:"",effect:"",pool:"normal",sort:"featured",page:1,skillPage:1};
 const filters={...defaults};
 const effects={Quemadura:/quem|ardient/,Vuelo:/volar|volador|vuel[oa]|aterriz|despeg/,Congelación:/congela/,Enfriado:/enfriad/,Calentado:/calentad/,Escudo:/escud/,Curación:/curacion|cura\b|curas|curar/,Regeneración:/regenera/,Prisa:/apresur|prisa/,Carga:/\bcarga|cargan/,Veneno:/veneno|envenen/,Crítico:/critic/,Ralentización:/ralenti/,Multilanzamiento:/multilanzamiento/,Daño:/dano/,Destrucción:/destru|destrui/};
-const favourites=["Balloon Engine","Sorbet","Cosmic Amulet","Flame Jet Drone","Refrigerator","Searing Flames","Rice Cooker","Cinders","MagShield","Skillet","Solar Drone","Trained Spider","Freefall Simulator","Rice","Hot Wheels","Dragon Heart"];
-const featured=new Map(favourites.map((n,i)=>[byEnglish.get(n)?.id,i]));
+function featuredUsage(hero){
+ const usage=new Map();
+ for(const build of originals){
+  if(hero&&hero!=="Common"&&build.hero!==hero)continue;
+  const names=new Set([...build.board,...build.skills].map(([name])=>name));
+  for(const name of names){
+   const card=byEnglish.get(name);
+   if(card)usage.set(card.id,(usage.get(card.id)||0)+1);
+  }
+ }
+ return usage;
+}
 const indexCards=data.cartas.map(c=>{
  const text=norm(Object.values(c.tiers).flatMap(t=>t.efectos.map(e=>e[1])).join(" "));
  return {c,terms:norm([c.es,c.en,c.tipo,text,...c.tags,...c.tags.map(t=>tagNames[t]),...c.heroes,groups(c)].join(" ")),effects:Object.keys(effects).filter(k=>effects[k].test(text))};
@@ -22,38 +32,97 @@ function filterHtml(){
  ${selFilter("effect","Efecto",[["","Todos los efectos"],...Object.keys(effects).sort((a,b)=>a.localeCompare(b,"es"))])}
  ${selFilter("tag","Etiqueta",[["","Todas las etiquetas"],...Object.entries(tagNames).sort((a,b)=>a[1].localeCompare(b[1],"es"))])}
  ${selFilter("tier","Rareza disponible",[["","Todas las rarezas"],...tierNames])}
- ${selFilter("size","Tamaño",[["","Todos los tamaños"],["1","Pequeño · 1 hueco"],["2","Mediano · 2 huecos"],["3","Grande · 3 huecos"]])}
+ ${selFilter("size","Tamaño de carta",[["","Todos los tamaños"],["1","Pequeño · 1 hueco"],["2","Mediano · 2 huecos"],["3","Grande · 3 huecos"]])}
  ${selFilter("pool","Disponibilidad",[["normal","Cartas normales"],["all","Normales y especiales"],["special","Solo especiales"]])}</div>`;
 }
+const kindOptions=[
+ ["Objeto","Cartas","cards"],
+ ["Habilidad","Habilidades","spark"],
+ ["","Cartas y habilidades","grid"]
+];
 function catalog(){
  const el=$("#catalogo");
- el.innerHTML=`<div id="escaparate">${heroHtml()}</div><div class="section-title"><div><div class="eyebrow"><span class="rule"></span> BANCO DE CARTAS</div><h2>Catálogo</h2></div><div class="searchbox">${icon("search")}<input type="search" id="buscar" autocomplete="off" aria-label="Buscar por nombre, etiqueta o efecto" placeholder="Nombre o efecto de la carta…" value="${esc(filters.q)}"><kbd>/</kbd></div></div><div id="pick-banner"></div><div class="cat-layout"><button class="filter-toggle outline" data-act="filterToggle" aria-controls="filters" aria-expanded="${mobileFilters}">${icon("filter")} Filtros</button><aside id="filters" class="filters ${mobileFilters?"opened":""}" aria-label="Filtros de cartas">${filterHtml()}</aside><div class="results"><div class="toolsrow"><div class="kind-group" aria-label="Tipo de carta">${[["","Todas"],["Objeto","Objetos"],["Habilidad","Habilidades"]].map(([v,n])=>`<button data-kind="${v}" aria-pressed="${filters.kind===v}">${n}</button>`).join("")}</div><label class="sort"><span>Orden</span><select data-filter="sort" aria-label="Orden de las cartas">${options([["featured","Destacadas"],["az","Nombre A–Z"],["za","Nombre Z–A"],["size","Tamaño"]],filters.sort)}</select></label></div><div id="hits" role="status"></div><div class="cards-grid" id="cards-grid"></div><div id="pages"></div></div></div>`;
+ el.innerHTML=`<div class="section-title">
+ <div><h2>Catálogo</h2></div>
+ <div class="searchbox">${icon("search")}<input type="search" id="buscar" autocomplete="off" aria-label="Buscar por nombre, etiqueta o efecto" placeholder="Nombre o efecto…" value="${esc(filters.q)}"><kbd>/</kbd></div>
+ </div><div id="pick-banner"></div>
+ <div class="catalog-kinds" role="group" aria-label="Qué quieres consultar">${kindOptions.map(([value,name,glyph])=>`<button data-kind="${value}" aria-pressed="${filters.kind===value}">${icon(glyph)}<span>${name}<span class="kind-count"></span></span></button>`).join("")}</div>
+ <div class="cat-layout">
+ <button class="filter-toggle outline" data-act="filterToggle" aria-controls="filters" aria-expanded="${mobileFilters}">${icon("filter")} Filtros</button>
+ <aside id="filters" class="filters ${mobileFilters?"opened":""}" aria-label="Filtros de cartas">${filterHtml()}</aside>
+ <div class="results">
+ <div class="toolsrow"><div id="hits" role="status"></div><label class="sort"><span>Orden</span><select data-filter="sort" aria-label="Orden del catálogo">${options([["featured","Destacadas"],["az","Nombre A–Z"],["za","Nombre Z–A"],["size","Tamaño de carta"]],filters.sort)}</select></label></div>
+ <p id="sort-help" class="sort-help"></p>
+ <div class="cards-grid" id="cards-grid"></div><div id="pages"></div>
+ </div></div><div id="escaparate" class="catalog-showcase">${heroHtml()}</div>`;
  paintArt(el);updateResults();
+}
+function renderCatalogPage(items,usage,pageKey,pageSize){
+ const totalPages=Math.max(1,Math.ceil(items.length/pageSize));
+ filters[pageKey]=Math.min(filters[pageKey],totalPages);
+ const page=filters[pageKey],start=(page-1)*pageSize;
+ const content=items.length?items.slice(start,start+pageSize).map(c=>catalogCard(c,usage.get(c.id)||0)).join(""):`<div class="empty"><h3>No hay resultados para estos filtros</h3><button class="outline" data-act="clear">Limpiar filtros</button></div>`;
+ const pager=totalPages>1?`<div class="pager"><button class="outline" data-page="${page-1}" data-page-key="${pageKey}" ${page===1?"disabled":""}>${icon("left")} Anterior</button><span>Página ${page} de ${totalPages}</span><button class="outline" data-page="${page+1}" data-page-key="${pageKey}" ${page===totalPages?"disabled":""}>Siguiente ${icon("right")}</button></div>`:"";
+ return {content,pager};
 }
 function updateResults(){
  closeTip();
  const q=norm(filters.q).trim().split(/\s+/).filter(Boolean);
  const items=indexCards.filter(({c,terms,effects:fx})=>
-  (filters.pool==="all"||(filters.pool==="special")===c.especial)&&(!filters.hero||c.heroes.includes(filters.hero)||(filters.shared&&filters.hero!=="Common"&&c.heroes.includes("Common")))&&(!filters.kind||c.tipo===filters.kind)&&(!filters.size||c.size===Number(filters.size))&&(!filters.tier||Object.hasOwn(c.tiers,filters.tier))&&(!filters.tag||c.tags.includes(filters.tag))&&(!filters.effect||fx.includes(filters.effect))&&q.every(s=>terms.includes(s))).map(v=>v.c);
+  (filters.pool==="all"||(filters.pool==="special")===c.especial)&&
+  (!filters.hero||c.heroes.includes(filters.hero)||(filters.shared&&filters.hero!=="Common"&&c.heroes.includes("Common")))&&
+  (!filters.size||c.tipo==="Habilidad"||c.size===Number(filters.size))&&
+  (!filters.tier||Object.hasOwn(c.tiers,filters.tier))&&(!filters.tag||c.tags.includes(filters.tag))&&
+  (!filters.effect||fx.includes(filters.effect))&&q.every(s=>terms.includes(s))).map(v=>v.c);
+ const usage=filters.sort==="featured"?featuredUsage(filters.hero):new Map();
  items.sort((a,b)=>{
   const alpha=a.es.localeCompare(b.es,"es");
   if(filters.sort==="featured"){
    const nameMatch=c=>q.length&&q.every(word=>norm(c.es+" "+c.en).includes(word));
-   return Number(nameMatch(b))-Number(nameMatch(a))||(featured.get(a.id)??999)-(featured.get(b.id)??999)||alpha;
+   return Number(nameMatch(b))-Number(nameMatch(a))||(usage.get(b.id)||0)-(usage.get(a.id)||0)||alpha;
   }
   if(filters.sort==="size")return a.size-b.size||alpha;
   return filters.sort==="za"?-alpha:alpha;
  });
- const pageSize=24,totalPages=Math.max(1,Math.ceil(items.length/pageSize));filters.page=Math.min(filters.page,totalPages);
- const start=(filters.page-1)*pageSize;
+ const objects=items.filter(c=>c.tipo==="Objeto"),skills=items.filter(c=>c.tipo==="Habilidad");
+ const counts={"Objeto":objects.length,"Habilidad":skills.length,"":items.length};
+ document.querySelectorAll(".catalog-kinds [data-kind]").forEach(b=>{
+  b.setAttribute("aria-pressed",b.dataset.kind===filters.kind);
+  const count=counts[b.dataset.kind];
+  b.querySelector(".kind-count").textContent=count+(count===1?" resultado":" resultados");
+ });
+ const results=filters.kind==="Objeto"?objects:filters.kind==="Habilidad"?skills:items;
  const heroSelected=["Stelle","Jules"].includes(filters.hero);
- const sharedCount=items.filter(c=>c.heroes.includes("Common")).length;
+ const sharedCount=results.filter(c=>c.heroes.includes("Common")).length;
  $(".shared-option").hidden=!heroSelected;
- $("#hits").textContent=`${items.length} ${items.length===1?"carta":"cartas"}${heroSelected?` · ${items.length-sharedCount} de ${filters.hero} · ${sharedCount} comunes`:""}`;
+ const sizeField=$('[data-filter="size"]');
+ sizeField.disabled=filters.kind==="Habilidad";
+ sizeField.closest("label").hidden=sizeField.disabled;
+ $('[data-filter="sort"] option[value="size"]').disabled=filters.kind==="Habilidad";
+ const label=filters.kind==="Objeto"?(results.length===1?"carta":"cartas"):filters.kind==="Habilidad"?(results.length===1?"habilidad":"habilidades"):"cartas y habilidades";
+ $("#hits").textContent=`${results.length} ${label}${heroSelected?` · ${results.length-sharedCount} de ${filters.hero} · ${sharedCount} comunes`:""}`;
+ const help=$("#sort-help");
+ help.hidden=filters.sort!=="featured";
+ const heroLabel=heroSelected?` de ${filters.hero}`:"";
+ help.textContent=(q.length?"Primero las coincidencias de nombre. ":"")+(results.some(c=>usage.has(c.id))
+  ?`Mayor presencia en tus builds ganadoras${heroLabel}. El resto, por nombre.`
+  :`Sin piezas de las builds ganadoras${heroLabel} en estos resultados. Orden por nombre.`);
  $("#pick-banner").innerHTML=picking?`<div class="pick-banner"><strong>${picking==="skills"?"Elige una habilidad":picking==="stash"?"Elige un objeto para el baúl":"Elige un objeto para la mesa"}</strong><button class="text-btn" data-act="cancelPick">Volver a mi mesa</button></div>`:"";
- $("#cards-grid").innerHTML=items.length?items.slice(start,start+pageSize).map(catalogCard).join(""):`<div class="empty"><h3>No hay cartas con estos filtros</h3><button class="outline" data-act="clear">Limpiar filtros</button></div>`;
- paintArt($("#cards-grid"));
- $("#pages").innerHTML=totalPages>1?`<div class="pager"><button class="outline" data-page="${filters.page-1}" ${filters.page===1?"disabled":""}>${icon("left")} Anterior</button><span>Página ${filters.page} de ${totalPages}</span><button class="outline" data-page="${filters.page+1}" ${filters.page===totalPages?"disabled":""}>Siguiente ${icon("right")}</button></div>`:"";
+ const grid=$("#cards-grid");
+ const mixed=filters.kind==="";
+ grid.classList.toggle("mixed-catalog",mixed);
+ if(mixed){
+  grid.innerHTML=[[objects,"Cartas","page"],[skills,"Habilidades","skillPage"]].map(([group,title,pageKey])=>{
+   const view=renderCatalogPage(group,usage,pageKey,12);
+   return `<section class="catalog-group" data-result-group="${pageKey}"><h3 class="catalog-group-title">${title} <small>${group.length}</small></h3><div class="cards-grid">${view.content}</div>${view.pager}</section>`;
+  }).join("");
+  $("#pages").innerHTML="";
+ }else{
+  const view=renderCatalogPage(results,usage,"page",24);
+  grid.innerHTML=view.content;
+  $("#pages").innerHTML=view.pager;
+ }
+ paintArt(grid);
 }
 function openCard(id,context=null){
  closeTip();

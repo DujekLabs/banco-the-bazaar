@@ -14,7 +14,19 @@ function renderView(){
  window.scrollTo(0,0);
 }
 function resetFilters(){Object.assign(filters,defaults);}
-function applyFilter(k,val){filters[k]=val;filters.page=1;updateResults();}
+function applyFilter(k,val){
+ filters[k]=val;
+ filters.page=filters.skillPage=1;
+ if(k==="kind"&&val==="Habilidad"){
+  filters.size="";
+  $('[data-filter="size"]').value="";
+  if(filters.sort==="size"){
+   filters.sort="featured";
+   $('[data-filter="sort"]').value=filters.sort;
+  }
+ }
+ updateResults();
+}
 function beginPicker(zone,pos=null){picking=zone;pickPosition=pos;resetFilters();filters.kind=zone==="skills"?"Habilidad":"Objeto";filters.hero=run.hero;go("catalogo");requestAnimationFrame(()=>$("#buscar")?.focus({preventScroll:true}));}
 function exportRun(){
  const blob=new Blob([JSON.stringify({formato:"banco-mesa-1",mesa:run},null,2)],{type:"application/json"});
@@ -56,7 +68,7 @@ document.addEventListener("click",e=>{
  if("act" in d){actions[d.act]?.();return;}
  if("slide" in d){slide=(slide+Number(d.slide)+originals.length)%originals.length;$("#escaparate").innerHTML=heroHtml();paintArt($("#escaparate"));return;}
  if("preview" in d){previewId=d.preview;go("builds");return;}
- if("kind" in d){$("#catalogo").querySelectorAll("[data-kind]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.kind===d.kind));applyFilter("kind",d.kind);return;}
+ if("kind" in d){applyFilter("kind",d.kind);return;}
  if("card" in d){
   openCard(d.card);
   if("goalIndex" in d){const o=run.goal.pieces[Number(d.goalIndex)];detail.tier=o.tier;detail.ench=o.ench;drawDetail();}
@@ -64,7 +76,12 @@ document.addEventListener("click",e=>{
  }
  if("tier" in d){detail.tier=d.tier;drawDetail();document.querySelector(`[data-tier="${d.tier}"]`)?.focus();return;}
  if("add" in d){addCard(d.add);return;}
- if("page" in d){filters.page=Number(d.page);updateResults();$(".section-title").scrollIntoView({block:"start"});return;}
+ if("page" in d){
+  filters[d.pageKey]=Number(d.page);
+  updateResults();
+  (document.querySelector(`[data-result-group="${d.pageKey}"]`)||$(".catalog-kinds")).scrollIntoView({block:"start"});
+  return;
+ }
  if("picker" in d){beginPicker(d.picker);return;}
  if("piece" in d){
   if(currentView()==="builds"){

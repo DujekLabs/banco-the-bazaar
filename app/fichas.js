@@ -8,14 +8,15 @@ function nativeArt(c,tier,lazy=true) {
   return `<span class="native-art size-${c.size} ${norm(tier)}">${art(c,"",lazy)}</span>`;
 }
 
-function catalogCard(c) {
+function catalogCard(c,featuredCount=0) {
   const tier=rarityFor(c);
   return `<button class="card" data-card="${c.id}" aria-label="Ver ${esc(c.es)}, ${esc(groups(c))}, ${tier}">
     <span class="art-stage">${nativeArt(c,tier)}</span>
     <span class="card-copy"><strong>${esc(c.es)}</strong><span class="card-badges">
     <span class="origin ${c.heroes.includes("Common")?"shared":""}">${esc(groups(c))}</span>
     <span>${cardSize(c)}</span><span class="rarity ${norm(tier)}"><i></i>${tier}</span>
-    ${c.especial?'<span>Especial</span>':""}</span></span></button>`;
+    ${c.especial?'<span>Especial</span>':""}
+    ${featuredCount?`<span class="featured-count">${icon("trophy")} ${featuredCount} ${featuredCount===1?"build ganadora":"builds ganadoras"}</span>`:""}</span></span></button>`;
 }
 
 const termsInGame=[
