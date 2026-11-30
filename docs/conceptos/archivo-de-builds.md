@@ -20,7 +20,7 @@ El nombre «guardado» comparte con CAT-A15 el propósito de volver a algo. Aqu�
 
 ## Casos y límites actuales
 
-Al recuperar el archivo se filtran las entradas incompatibles con el banco actual. El intercambio manual entre dispositivos exporta una partida activa. Tus datos permite descargar la partida activa y todas las copias guardadas en un documento conjunto, así como borrar ambas claves locales previa confirmación.
+Al recuperar el archivo se presentan las entradas compatibles con el banco actual sin modificar el original. Archivo valida la clave de cada entrada: cadena de 1 a 80 caracteres alfanuméricos, guion o guion bajo, y conserva solo la clave y la composición suministrada. Si hay entradas incompatibles, bloquea el guardado hasta que Jorge decida recuperar las compatibles; las copias válidas permanecen en su orden original y los datos sin filtrar se pueden descargar. El intercambio manual entre dispositivos exporta una partida activa. Tus datos permite descargar la partida activa y todas las copias guardadas en un documento conjunto, así como borrar ambas claves locales previa confirmación.
 
 ## Sincronizaciones
 

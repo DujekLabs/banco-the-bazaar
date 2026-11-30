@@ -24,8 +24,17 @@ function crearArchivo(){
  let estado=[];
  const consultar=()=>clonar(estado);
  function preparar({instantanea}){if(!instantanea)return fallo("instantanea_ausente","No hay partida que guardar.");return exito({archivo:[{key:uid(),run:clonar(instantanea)},...consultar()]});}
- function aplicar({archivo}){if(!Array.isArray(archivo)||archivo.some(b=>typeof b?.key!=="string"||!/^[a-zA-Z0-9_-]{1,80}$/.test(b.key)||!b.run))return fallo("archivo_invalido","El archivo de builds no es válido.");estado=congelar(clonar(archivo));return exito({archivo:consultar()});}
- return Object.freeze({consultar,preparar,aplicar});
+ function validarEntrada({entrada}){
+  if(typeof entrada?.key!=="string"||!/^[a-zA-Z0-9_-]{1,80}$/.test(entrada.key)||!entrada.run)return fallo("entrada_invalida","La build guardada no tiene una clave o composición válida.");
+  return exito({entrada:{key:entrada.key,run:entrada.run}});
+ }
+ function aplicar({archivo}){
+  if(!Array.isArray(archivo))return fallo("archivo_invalido","El archivo de builds no es válido.");
+  const entradas=archivo.map(entrada=>validarEntrada({entrada}));
+  if(entradas.some(r=>!r.ok))return fallo("archivo_invalido","El archivo contiene una entrada no válida.");
+  estado=congelar(clonar(entradas.map(r=>r.entrada)));return exito({archivo:consultar()});
+ }
+ return Object.freeze({consultar,preparar,validarEntrada,aplicar});
 }
 module.exports={crearArchivo};
 
@@ -439,7 +448,7 @@ function crearObjetivo({referencias,rarezas}){
  const fichas=new Map(referencias.map(c=>[c.id,c]));let estado=null;
  function validar({objetivo:g}){if(g==null)return exito({objetivo:null});
   if(typeof g.name!=="string"||g.name.length>100||!Array.isArray(g.pieces)||g.pieces.length>1010||!g.pieces.every(o=>{const c=fichas.get(o?.id);return c&&c.tiers.includes(o.tier)&&(o.ench===""||c.ench.includes(o.ench));}))return fallo("objetivo_incompatible","El objetivo no es compatible.");
-  return exito({objetivo:congelar(clonar(g))});}
+  return exito({objetivo:congelar({name:g.name,pieces:g.pieces.map(({id,tier,ench})=>({id,tier,ench}))})});}
  function aplicar({objetivo}){const r=validar({objetivo});if(r.ok)estado=r.objetivo;return r;}
  function comparar({objetivo,posesiones}){
   const owned=clonar(posesiones),wanted=objetivo.pieces.map((o,index)=>({o,index,match:null,exact:false}));
@@ -482,7 +491,10 @@ function crearPartida({referencias,version,rarezas}){
    for(const o of p[zone]){if(!varianteValida(o,zone)||typeof o.key!=="string"||!/^[a-zA-Z0-9_-]{1,80}$/.test(o.key)||keys.has(o.key))return fallo("pieza_invalida","Una pieza no es compatible o está repetida.");keys.add(o.key);}
   }
   if(!p.board.every(o=>cabe(p,o,o.start,o.key)))return fallo("huecos_invalidos","Libera los huecos que quieres cerrar o revisa la posición.");
-  return exito({partida:congelar(clonar(soloPartida(p)))});
+  const normalizada=soloPartida(p),versionValida=p.version==null||typeof p.version==="string";
+  normalizada.version=typeof p.version==="string"?p.version:null;
+  for(const zone of ["board","stash","skills"])normalizada[zone]=p[zone].map(({key,id,tier,ench,start})=>({key,id,tier,ench,...(zone==="board"?{start}:{})}));
+  return exito({partida:congelar(clonar(normalizada)),avisos:versionValida?[]:["Versión de partida no reconocida; queda sin versión declarada."]});
  }
  let estado=congelar(nueva());
  const consultar=()=>clonar(estado);
@@ -638,7 +650,7 @@ const cards=new Map(referencias.map(c=>[c.id,c]));
 const routeKeys=new Map(Object.entries(routeGuide.items).map(([key,item])=>[item.id,key]));
 const routeCard=key=>cards.get(routeGuide.items[key]?.id);
 function validRouteSelection(route,hero){
- return route==null||(hero===routeGuide.hero&&route.id===routeGuide.id&&Object.hasOwn(routeGuide.branches,route.branch)&&
+ return route==null||(typeof route==="object"&&!Array.isArray(route)&&hero===routeGuide.hero&&route.id===routeGuide.id&&typeof route.branch==="string"&&Object.hasOwn(routeGuide.branches,route.branch)&&
   (route.variant==null||routeGuide.layouts.some(l=>l.id===route.variant&&!l.experimental)));
 }
 function routeOwned(p){return p.posesiones;}
@@ -767,7 +779,11 @@ const limiteOfertas=8;
 let seleccion=null,ofertas=[];
 const consultar=()=>clonar(seleccion);
 const consultarOfertas=()=>clonar(ofertas);
-function seleccionar({eleccion,hero}){if(!validRouteSelection(eleccion,hero))return fallo("ruta_incompatible","Esta ruta no es compatible.");seleccion=eleccion==null?null:congelar(clonar(eleccion));return exito({seleccion:consultar()});}
+function validar({eleccion,hero}){
+ if(!validRouteSelection(eleccion,hero))return fallo("ruta_incompatible","Esta ruta no es compatible.");
+ return exito({seleccion:eleccion==null?null:congelar({id:eleccion.id,branch:eleccion.branch,...(Object.hasOwn(eleccion,"variant")?{variant:eleccion.variant??null}:{})})});
+}
+function seleccionar({eleccion,hero}){const r=validar({eleccion,hero});if(!r.ok)return r;seleccion=r.seleccion;return exito({seleccion:consultar()});}
 function oferta({accion,id,key,tier,ench}){
  if(accion==="limpiar"){ofertas=[];return exito({ofertas:consultarOfertas()});}
  if(accion==="añadir"){
@@ -782,7 +798,7 @@ function oferta({accion,id,key,tier,ench}){
  }else return fallo("accion_desconocida","Acción de oferta no válida.");
  return exito({ofertas:consultarOfertas()});
 }
-return Object.freeze({limiteOfertas,guia:()=>routeGuide,consultar,consultarOfertas,seleccionar,oferta,validRouteSelection,ownsRouteCard,automaticRouteBranch,routeBranchName,routeHasShiny,routePlan,routeTargets,routeMatches,routePurchaseList,routeUpgradeList,routeFutureList,routeAlternative,rankedRouteOffers,intenciones});
+return Object.freeze({limiteOfertas,guia:()=>routeGuide,consultar,consultarOfertas,seleccionar,oferta,validar,validRouteSelection,ownsRouteCard,automaticRouteBranch,routeBranchName,routeHasShiny,routePlan,routeTargets,routeMatches,routePurchaseList,routeUpgradeList,routeFutureList,routeAlternative,rankedRouteOffers,intenciones});
 }
 module.exports={crearRuta};
 
@@ -791,17 +807,83 @@ module.exports={crearRuta};
 modules['conceptos/tus-datos.cjs']=(module,exports,require)=>{
 "use strict";
 const {clonar,exito,fallo}=require("../comunes/base.cjs");
-function exportar({mesa,archivo,traza}){return exito({documento:{formato:"banco-datos-2",mesa:clonar(mesa),builds:clonar(archivo),traza:clonar(traza)}});}
+function exportar({mesa,archivo,traza,originales=null}){return exito({documento:{formato:"banco-datos-2",mesa:clonar(mesa),builds:clonar(archivo),traza:clonar(traza),...(originales?{recuperacion:clonar(originales)}:{})}});}
+function exportarOriginales({originales}){return originales?exito({documento:{formato:"banco-recuperacion-1",originales:clonar(originales)}}):fallo("originales_no_disponibles","No hay originales de recuperación disponibles.");}
+function autorizarRecuperacion({confirmado}){return confirmado===true?exito({confirmado:true}):fallo("cancelado","No se ha cambiado nada.");}
 function autorizarBorrado({confirmado}){return confirmado===true?exito({confirmado:true}):fallo("cancelado","No se ha borrado nada.");}
-module.exports={exportar,autorizarBorrado};
+module.exports={exportar,exportarOriginales,autorizarRecuperacion,autorizarBorrado};
+
+};
+modules['sincronizaciones/guardado.cjs']=(module,exports,require)=>{
+"use strict";
+const {exito,fallo,clonar}=require("../comunes/base.cjs");
+const prefijo="banco-the-bazaar-v1-",claves=Object.freeze(["mesa","builds"]);
+const mensajes={
+ conflicto:"Otra pestaña ha cambiado los datos guardados. No se harán más cambios desde esta sesión hasta recargar los datos.",
+ no_disponible:"No se puede acceder a los datos del navegador. La mesa y las builds visibles pueden no ser las guardadas. No se puede escribir; permite el almacenamiento y recarga los datos.",
+ recuperacion:"No se han podido leer todos los datos guardados. La copia original sigue en el navegador; descarga los originales y decide si quieres continuar con los datos compatibles.",
+ error_escritura:"No se pudo guardar. Los datos no guardados no se han aplicado. Revisa el almacenamiento y vuelve a intentarlo.",
+ borrado_parcial:"La mesa ya se ha borrado, pero no se pudo completar el borrado del archivo de builds. Recarga antes de continuar."
+};
+// La base son las cadenas exactas leídas o escritas por esta sesión, no una copia del dominio.
+function crearGuardado({storage}){
+ let base=null,bloqueo=null,errorEscritura=null,pendientes=[],originales=null,detalle=[],recuperadas=[];
+ function leer(){
+  try{return exito({valores:Object.fromEntries(claves.map(clave=>[clave,storage.getItem(prefijo+clave)]))});}
+  catch{bloqueo="no_disponible";return fallo("almacenamiento_no_disponible",mensajes.no_disponible);}
+ }
+ function cargar(){
+  const r=leer();if(!r.ok)return r;
+  base=r.valores;bloqueo=null;errorEscritura=null;pendientes=[];originales=null;detalle=[];recuperadas=[];
+  return exito({valores:clonar(base)});
+ }
+ function marcarRecuperacion({problemas,avisos}){
+  detalle=[...avisos];
+  pendientes=claves.filter(clave=>problemas.includes(clave));
+  if(pendientes.length)originales=clonar(base);
+ }
+ function mensajeRecuperacion(){return recuperadas.length?"Se ha recuperado una parte. Los originales completos se pueden descargar en esta sesión: descárgalos antes de recargar. Los datos incompatibles restantes siguen guardados.":mensajes.recuperacion;}
+ function estado(){
+  const modo=bloqueo||(pendientes.length?"recuperacion":errorEscritura?"error_escritura":"listo");
+  return {modo,mensaje:modo==="recuperacion"?mensajeRecuperacion():modo==="error_escritura"?errorEscritura:mensajes[modo]||"",pendientes:[...pendientes],detalle:pendientes.length?[...detalle]:[],puedeExportarOriginales:originales!==null};
+ }
+ function verificar({permitirRecuperacion=false}={}){
+  if(bloqueo==="borrado_parcial")return fallo("borrado_parcial",mensajes.borrado_parcial);
+  if(bloqueo==="conflicto")return fallo("conflicto_guardado",mensajes.conflicto);
+  if(bloqueo==="no_disponible"||base===null)return fallo("almacenamiento_no_disponible",mensajes.no_disponible);
+  const r=leer();if(!r.ok)return r;
+  if(claves.some(clave=>r.valores[clave]!==base[clave])){bloqueo="conflicto";return fallo("conflicto_guardado",mensajes.conflicto);}
+  if(!permitirRecuperacion&&pendientes.length)return fallo("recuperacion_pendiente",mensajeRecuperacion());
+  return exito({});
+ }
+ function actualizarBase(clave,valor){
+  base[clave]=valor;errorEscritura=null;pendientes=pendientes.filter(k=>k!==clave);
+  if(!pendientes.length)originales=null;
+ }
+ function guardar({clave,valor,recuperacion=false}){
+  if(!claves.includes(clave))return fallo("clave_invalida","La clave de almacenamiento no existe.");
+  const r=verificar({permitirRecuperacion:recuperacion});if(!r.ok)return r;
+  if(recuperacion&&!pendientes.includes(clave))return fallo("recuperacion_invalida","Esa clave no necesita recuperación.");
+  try{const serializado=JSON.stringify(valor);storage.setItem(prefijo+clave,serializado);if(recuperacion)recuperadas.push(clave);actualizarBase(clave,serializado);return exito({});}
+  catch{errorEscritura=mensajes.error_escritura;return fallo("guardado_fallido",errorEscritura);}
+ }
+ function borrar({clave}){
+  if(!claves.includes(clave))return fallo("clave_invalida","La clave de almacenamiento no existe.");
+  const r=verificar({permitirRecuperacion:true});if(!r.ok)return r;
+  try{storage.removeItem(prefijo+clave);if(originales)originales[clave]=null;actualizarBase(clave,null);return exito({});}
+  catch{errorEscritura="No se pudo borrar el almacenamiento. Los datos restantes se conservan; revisa el almacenamiento y vuelve a intentarlo.";return fallo("borrado_fallido",errorEscritura);}
+ }
+ return {cargar,marcarRecuperacion,marcarBorradoParcial:()=>{bloqueo="borrado_parcial";},estado,verificar,guardar,borrar,originales:()=>clonar(originales),esClave:key=>key===null||claves.some(clave=>prefijo+clave===key)};
+}
+module.exports={crearGuardado};
 
 };
 modules['sincronizaciones/sistema.cjs']=(module,exports,require)=>{
 "use strict";
 const {clonar,exito,fallo,uid,porPosicion}=require("../comunes/base.cjs");
-const prefijo="banco-the-bazaar-v1-";
+const {crearGuardado}=require("./guardado.cjs");
 function crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage}){
- let traza=[];
+ let traza=[];const guardado=crearGuardado({storage});
  function flujo(sincronizacion,fn){
   const id=uid();let pasoN=0;
   const paso=(concepto,accion,act)=>{
@@ -815,27 +897,44 @@ function crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage}){
  const consultar=()=>unir(partida.consultar(),ruta.consultar(),objetivo.consultar());
  function separar(p){
   const v=partida.validar({partida:p});if(!v.ok)return v;
-  const r=ruta.validRouteSelection(p.route,p.hero)?p.route||null:null,g=objetivo.validar({objetivo:p.goal});
-  return exito({partida:v.partida,seleccion:r,objetivo:g.ok?g.objetivo:null,avisos:[...(!r&&p.route?["Ruta incompatible descartada; mesa conservada."]:[]),...(!g.ok?["Objetivo incompatible descartado; mesa conservada."]:[])]});
+  const r=ruta.validar({eleccion:p.route,hero:v.partida.hero}),g=objetivo.validar({objetivo:p.goal});
+  return exito({partida:v.partida,seleccion:r.ok?r.seleccion:null,objetivo:g.ok?g.objetivo:null,avisos:[...v.avisos,...(!r.ok?["Ruta incompatible; mesa conservada."]:[]),...(!g.ok?["Objetivo incompatible; mesa conservada."]:[])]});
  }
  function aplicar(v,paso){
   paso("Partida","aplicar",()=>partida.aplicar({partida:v.partida}));
   paso("Ruta de build","seleccionar",()=>ruta.seleccionar({eleccion:v.seleccion,hero:v.partida.hero}));
   paso("Build objetivo","aplicar",()=>objetivo.aplicar({objetivo:v.objetivo}));
  }
- function guardar(clave,valor){
-  try{storage.setItem(prefijo+clave,JSON.stringify(valor));return exito({});}catch{return fallo("guardado_fallido","No se pudo guardar. No se ha cambiado tu partida; exporta tus datos si lo necesitas.");}
+ function interpretar(valor){
+  if(valor===null)return exito({ausente:true});
+  try{return exito({valor:JSON.parse(valor),ausente:false});}catch{return fallo("json_ilegible","El contenido guardado no es un JSON legible.");}
  }
- function leer(clave,def){try{return JSON.parse(storage.getItem(prefijo+clave))??def;}catch{return def;}}
  function inicializar(){return flujo("cargar datos locales",paso=>{
-  const v=separar(leer("mesa",null));if(v.ok)aplicar(v,paso);
-  const antiguos=leer("builds",[]),b=[];
-  if(Array.isArray(antiguos))for(const e of antiguos){const x=separar(e?.run);if(x.ok&&typeof e.key==="string"&&/^[a-zA-Z0-9_-]{1,80}$/.test(e.key))b.push({key:e.key,run:unir(x.partida,x.seleccion,x.objetivo)});}
+  const lectura=guardado.cargar();if(!lectura.ok)return {...lectura,avisos:[]};
+  const problemas=[],avisos=[];
+  const datosMesa=interpretar(lectura.valores.mesa);
+  const v=datosMesa.ok?separar(datosMesa.ausente?partida.nueva():datosMesa.valor):datosMesa;
+  if(v.ok){aplicar(v,paso);if(v.avisos.length){problemas.push("mesa");avisos.push(...v.avisos);}}
+  else{problemas.push("mesa");avisos.push("No se pudo leer la partida guardada. La mesa inicial visible no sustituye al original.");aplicar(separar(partida.nueva()),paso);}
+  const datosArchivo=interpretar(lectura.valores.builds),entradas=datosArchivo.ausente?[]:datosArchivo.valor,b=[];
+  if(!datosArchivo.ok||!Array.isArray(entradas)){problemas.push("builds");avisos.push("El archivo de builds no se puede leer. Su original sigue guardado.");}
+  else{
+   let invalidas=0;
+   for(const entrada of entradas){
+    const e=archivo.validarEntrada({entrada});if(!e.ok){invalidas++;continue;}
+    const x=separar(e.entrada.run);if(!x.ok){invalidas++;continue;}
+    if(x.avisos.length){problemas.push("builds");avisos.push(...x.avisos);}
+    b.push({key:e.entrada.key,run:unir(x.partida,x.seleccion,x.objetivo)});
+   }
+   if(invalidas){problemas.push("builds");avisos.push(`${invalidas} builds guardadas incompatibles; se conservan en el original.`);}
+  }
   paso("Archivo de builds","cargar",()=>archivo.aplicar({archivo:b}));
-  return exito({avisos:v.avisos||[]});
+  paso("Ruta de build","limpiar ofertas",()=>ruta.oferta({accion:"limpiar"}));
+  guardado.marcarRecuperacion({problemas,avisos:[...new Set(avisos)]});
+  const comprobacion=guardado.verificar();return {...comprobacion,avisos:[...new Set(avisos)]};
  });}
  function confirmar(v,paso){
-  if(!v.ok)return v;const g=paso("Tus datos","guardar mesa",()=>guardar("mesa",unir(v.partida,v.seleccion,v.objetivo)));if(!g.ok)return g;
+  if(!v.ok)return v;const g=paso("Tus datos","guardar mesa",()=>guardado.guardar({clave:"mesa",valor:unir(v.partida,v.seleccion,v.objetivo)}));if(!g.ok)return g;
   aplicar(v,paso);return exito({mesa:consultar(),avisos:v.avisos||[]});
  }
  function editar({accion,datos}){return flujo("editar partida",paso=>{
@@ -845,8 +944,8 @@ function crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage}){
   return resultado.ok?exito({...resultado,adquirida:r.adquirida}):resultado;
  });}
  function seguir({eleccion}){return flujo("seguir ruta",paso=>{
-  const p=partida.consultar();if(!ruta.validRouteSelection(eleccion,p.hero))return fallo("ruta_incompatible","Ruta incompatible con el héroe.");
-  return confirmar(exito({partida:p,seleccion:eleccion,objetivo:objetivo.consultar()}),paso);
+  const p=partida.consultar(),r=ruta.validar({eleccion,hero:p.hero});if(!r.ok)return r;
+  return confirmar(exito({partida:p,seleccion:r.seleccion,objetivo:objetivo.consultar()}),paso);
  });}
  function fijarObjetivo({instantanea}){return flujo("fijar objetivo",paso=>{
   const pieces=[...porPosicion(instantanea.board),...instantanea.skills].map(({id,tier,ench})=>({id,tier,ench}));
@@ -855,9 +954,10 @@ function crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage}){
   return confirmar(exito({partida:partida.consultar(),seleccion:ruta.consultar(),objetivo:g.objetivo}),paso);
  });}
  function archivar(p,paso){const r=paso("Archivo de builds","preparar",()=>archivo.preparar({instantanea:p}));if(!r.ok)return r;
-  const g=paso("Tus datos","guardar archivo",()=>guardar("builds",r.archivo));if(!g.ok)return g;return paso("Archivo de builds","aplicar",()=>archivo.aplicar({archivo:r.archivo}));}
+  const g=paso("Tus datos","guardar archivo",()=>guardado.guardar({clave:"builds",valor:r.archivo}));if(!g.ok)return g;return paso("Archivo de builds","aplicar",()=>archivo.aplicar({archivo:r.archivo}));}
  function guardarBuild(){return flujo("guardar build",paso=>archivar(consultar(),paso));}
  function cargar({instantanea}){return flujo("cargar partida",paso=>{
+  const vigente=guardado.verificar();if(!vigente.ok)return vigente;
   const v=paso("Partida","validar importación",()=>separar(instantanea));if(!v.ok)return v;
   const actual=consultar();if(JSON.stringify(actual)===JSON.stringify(unir(v.partida,v.seleccion,v.objetivo)))return exito({misma:true,avisos:[]});
   const meaningful=JSON.stringify(actual)!==JSON.stringify(partida.nueva());
@@ -869,6 +969,7 @@ function crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage}){
  function organizar(p,plan,substitute,paso){const colocaciones=paso("Ruta de build","proponer posiciones",()=>ruta.intenciones(contexto(p),plan,substitute));
   const r=paso("Partida","validar reordenación",()=>partida.preparar({accion:"reorganizar",datos:{colocaciones},desde:p}));return r.ok?exito({next:unir(r.partida,p.route,p.goal)}):r;}
  function previsualizar({mesa:p,oferta}){return flujo("previsualizar compra",paso=>{
+  const vigente=guardado.verificar();if(!vigente.ok)return vigente;
   if(!oferta){const {plan}=ruta.routePlan(contexto(p)),r=organizar(p,plan,null,paso);return r.ok?exito({...r,plan,base:JSON.stringify(p)}):r;}
   const r=paso("Partida","preparar compra",()=>partida.preparar({accion:"comprar",datos:oferta,desde:p}));if(!r.ok)return r;
   const stashOnly=unir(r.partida,p.route,p.goal),{plan}=ruta.routePlan(contexto(stashOnly)),key=Object.entries(ruta.guia().items).find(([,item])=>item.id===oferta.id)?.[0],alt=ruta.routeAlternative(contexto(p),plan,key),wanted=plan.order.includes(key);
@@ -876,6 +977,7 @@ function crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage}){
   return candidate.ok?exito({base:JSON.stringify(p),acquired:r.adquirida,next:candidate.next,stashOnly,plan,offerKey:oferta.key,oferta:clonar(oferta)}):candidate;
  });}
  function aceptar({propuesta,modo}){return flujo("confirmar propuesta",paso=>{
+  const vigente=guardado.verificar();if(!vigente.ok)return vigente;
   const p=consultar();if(!p.route||!propuesta||propuesta.base!==JSON.stringify(p))return fallo("propuesta_caducada","La partida ha cambiado. Vuelve a previsualizar.");
   if(propuesta.offerKey){const actual=ruta.consultarOfertas().find(o=>o.key===propuesta.offerKey);if(!actual||JSON.stringify(actual)!==JSON.stringify(propuesta.oferta))return fallo("oferta_caducada","La oferta ha cambiado. Vuelve a previsualizar.");}
   const next=modo==="stash"?propuesta.stashOnly:modo==="arrange"?propuesta.next:null;if(!next)return fallo("propuesta_invalida","La propuesta no es válida.");
@@ -883,13 +985,27 @@ function crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage}){
   if(!propuesta.acquired&&!partida.compararDisposicion({antes:p,despues:validada.partida}).changed)return fallo("sin_cambios","La mesa ya está organizada; no hay cambios que guardar.");
   const res=confirmar(validada,paso);if(res.ok&&propuesta.offerKey)paso("Ruta de build","quitar oferta",()=>ruta.oferta({accion:"quitar",key:propuesta.offerKey}));return res;
  });}
- function exportarTodo(){return flujo("exportar datos",paso=>paso("Tus datos","exportar",()=>tusDatos.exportar({mesa:consultar(),archivo:archivo.consultar(),traza})));}
+ function exportarTodo(){return flujo("exportar datos",paso=>{
+  const vigente=guardado.verificar({permitirRecuperacion:true});if(!vigente.ok)return vigente;
+  return paso("Tus datos","exportar",()=>tusDatos.exportar({mesa:consultar(),archivo:archivo.consultar(),traza,originales:guardado.originales()}));
+ });}
+ function exportarOriginales(){return flujo("exportar originales",paso=>paso("Tus datos","exportar originales",()=>tusDatos.exportarOriginales({originales:guardado.originales()})));}
+ function recuperar({confirmado}){return flujo("recuperar datos",paso=>{
+  const a=paso("Tus datos","autorizar recuperación",()=>tusDatos.autorizarRecuperacion({confirmado}));if(!a.ok)return a;
+  const vigente=guardado.verificar({permitirRecuperacion:true});if(!vigente.ok)return vigente;
+  const pendientes=guardado.estado().pendientes;if(!pendientes.length)return fallo("recuperacion_invalida","No hay datos pendientes de recuperación.");
+  for(const clave of pendientes){const r=paso("Almacenamiento","recuperar clave",()=>guardado.guardar({clave,valor:clave==="mesa"?consultar():archivo.consultar(),recuperacion:true}));if(!r.ok)return r;}
+  return exito({});
+ });}
  function borrarTodo({confirmado}){return flujo("borrar datos",paso=>{
   const a=paso("Tus datos","autorizar borrado",()=>tusDatos.autorizarBorrado({confirmado}));if(!a.ok)return a;
-  const keys=["mesa","builds"].map(k=>prefijo+k),anterior=[];try{for(const k of keys)anterior.push(storage.getItem(k));for(const k of keys)storage.removeItem(k);}catch{try{keys.forEach((k,i)=>{if(anterior[i]!=null)storage.setItem(k,anterior[i]);else if(anterior.length===keys.length)storage.removeItem(k);});}catch{}return fallo("borrado_fallido","No se pudieron borrar todos los datos. Revisa el almacenamiento del navegador.");}
-  aplicar(exito({partida:partida.nueva(),seleccion:null,objetivo:null}),paso);paso("Archivo de builds","vaciar",()=>archivo.aplicar({archivo:[]}));paso("Ruta de build","limpiar ofertas",()=>ruta.oferta({accion:"limpiar"}));traza=[];return exito({});
+  const m=paso("Almacenamiento","borrar mesa",()=>guardado.borrar({clave:"mesa"}));if(!m.ok)return m;
+  aplicar(separar(partida.nueva()),paso);paso("Ruta de build","limpiar ofertas",()=>ruta.oferta({accion:"limpiar"}));
+  const b=paso("Almacenamiento","borrar archivo",()=>guardado.borrar({clave:"builds"}));if(!b.ok){guardado.marcarBorradoParcial();return {...b,parcial:true,mensaje:"La mesa ya se ha borrado, pero no se pudo completar el borrado del archivo de builds. Recarga antes de continuar."};}
+  paso("Archivo de builds","vaciar",()=>archivo.aplicar({archivo:[]}));traza=[];return exito({});
  });}
- return {flujo,consultar,inicializar,editar,seguir,fijarObjetivo,guardarBuild,cargar,contexto,organizar:(p,plan,substitute)=>flujo("previsualizar organización",paso=>organizar(p,plan,substitute,paso)),previsualizar,aceptar,exportarTodo,borrarTodo,traza:()=>clonar(traza)};
+ return {flujo,consultar,inicializar,editar,seguir,fijarObjetivo,guardarBuild,cargar,contexto,organizar:(p,plan,substitute)=>flujo("previsualizar organización",paso=>organizar(p,plan,substitute,paso)),previsualizar,aceptar,exportarTodo,exportarOriginales,recuperar,borrarTodo,estadoGuardado:guardado.estado,comprobarGuardado:guardado.verificar,esClaveGuardada:guardado.esClave,traza:()=>clonar(traza)};
+
 }
 module.exports={crearSistema};
 
@@ -925,11 +1041,13 @@ const data=banco.consultar(),cards=new Map(data.cartas.map(c=>[c.id,c])),byEngli
 const tierNames=banco.rarezas,referencias=banco.referencias();
 const partida=crearPartida({referencias,version:data.version,rarezas:tierNames}),ruta=crearRuta({referencias,rarezas:tierNames}),objetivo=crearObjetivo({referencias,rarezas:tierNames}),archivo=crearArchivo(),ficha=crearFicha();
 const lectura=crearLectura({fichas:data.cartas.map(({id,size,tags,tiers,ench})=>({id,size,tags,tiers,ench}))});
-const sistema=crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage:localStorage});
+// Acceder de forma perezosa: el navegador puede lanzar una excepción incluso al leer localStorage.
+const storage={getItem:key=>window.localStorage.getItem(key),setItem:(key,valor)=>window.localStorage.setItem(key,valor),removeItem:key=>window.localStorage.removeItem(key)};
+const sistema=crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage});
 const inicial=sistema.inicializar();
 let run=sistema.consultar(),saved=archivo.consultar(),routeOffers=ruta.consultarOfertas(),detail=null;
 function refrescarDatos(){run=sistema.consultar();saved=archivo.consultar();routeOffers=ruta.consultarOfertas();}
-function resultado(r){if(!r.ok){notice(r.mensaje);return false;}refrescarDatos();if(r.avisos?.length)notice(r.avisos.join(" "));return true;}
+function resultado(r){if(!r.ok){if(r.parcial){refrescarDatos();if(typeof reiniciarVistaGuardada==="function")reiniciarVistaGuardada();}notice(r.mensaje);return false;}refrescarDatos();if(typeof renderEstadoGuardado==="function")renderEstadoGuardado();if(r.avisos?.length)notice(r.avisos.join(" "));return true;}
 const routeGuide=ruta.guia(),routeKeys=new Map(Object.entries(routeGuide.items).map(([key,item])=>[item.id,key])),routeCard=key=>cards.get(routeGuide.items[key]?.id);
 const routeActiveContext=p=>sistema.contexto(p);
 const routePlan=p=>ruta.routePlan(routeActiveContext(p)),routeHasShiny=p=>ruta.routeHasShiny(routeActiveContext(p)),automaticRouteBranch=p=>ruta.automaticRouteBranch(routeActiveContext(p)),routeBranchName=ruta.routeBranchName;
@@ -967,6 +1085,7 @@ function preset(def){
 const routeChanges=(antes,despues)=>partida.compararDisposicion({antes,despues});
 let toastTimer;
 function notice(msg){
+ if(typeof renderEstadoGuardado==="function")renderEstadoGuardado();
  const dialog=$("#ficha");
  if(dialog.open){
   let inline=dialog.querySelector(".dialog-status");
@@ -1693,7 +1812,7 @@ function renderView(){
   else{link.removeAttribute("aria-current");section.replaceChildren();}
  }
  if(view==="catalogo")catalog();else if(view==="mesa")runEditor();else if(view==="builds")buildsView();else rutasView();
- window.scrollTo(0,0);
+ renderEstadoGuardado();window.scrollTo(0,0);
 }
 function resetFilters(){cambiarFiltros(defaults);}
 function applyFilter(k,val){
@@ -1707,7 +1826,23 @@ function exportRun(){
  const a=document.createElement("a"),url=URL.createObjectURL(blob);
  a.href=url;a.download=(norm(run.name).replace(/[^a-z0-9]+/g,"-").slice(0,70)||"mesa")+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function exportAll(){const r=sistema.exportarTodo();if(!r.ok){notice(r.mensaje);return;}const url=URL.createObjectURL(new Blob([JSON.stringify(r.documento,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="banco-the-bazaar-tus-datos.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function descargarDatos(r,nombre){if(!r.ok){notice(r.mensaje);return;}const url=URL.createObjectURL(new Blob([JSON.stringify(r.documento,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download=nombre;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function exportAll(){descargarDatos(sistema.exportarTodo(),"banco-the-bazaar-tus-datos.json");}
+function exportOriginales(){descargarDatos(sistema.exportarOriginales(),"banco-the-bazaar-originales.json");}
+let estadoGuardadoVisible=null;
+function renderEstadoGuardado(){
+ const el=$("#estado-guardado"),estado=sistema.estadoGuardado(),firma=JSON.stringify(estado);
+ if(!el||firma===estadoGuardadoVisible)return;estadoGuardadoVisible=firma;
+ el.hidden=estado.modo==="listo";if(el.hidden){el.replaceChildren();return;}
+ const recuperable=estado.modo==="recuperacion";
+ el.innerHTML=`<h2 id="estado-guardado-titulo">${recuperable?"Recuperación de datos":"Guardado de tus datos"}</h2><p role="alert">${esc(estado.mensaje)}</p>${estado.detalle.length?`<ul>${estado.detalle.map(aviso=>`<li>${esc(aviso)}</li>`).join("")}</ul>`:""}${recuperable?'<p>Al continuar se reemplazarán solo los datos incompatibles. Las builds válidas se conservan; si la mesa no se puede recuperar, se iniciará una nueva.</p>':""}<div class="action-row">${estado.puedeExportarOriginales?'<button class="outline" data-act="exportOriginales">Descargar originales</button>':''}${recuperable?'<button class="primary" data-act="recuperarDatos">Conservar datos compatibles y continuar</button>':''}<button class="outline" data-act="recargarDatos">Recargar datos guardados</button></div>`;
+}
+function reiniciarVistaGuardada(){selected=null;picking=null;previewId=null;previewRun=null;routePending=null;routeQuery="";routeRegisterQuery="";renderView();}
+function recargarDatos(){const r=sistema.inicializar();refrescarDatos();reiniciarVistaGuardada();if(!r.ok)notice(r.mensaje);else notice("Datos guardados recargados.");}
+function recuperarDatos(){
+ if(!window.confirm("¿Continuar con los datos compatibles? Se reemplazarán los originales incompatibles. Descárgalos primero si quieres conservarlos. Las builds válidas se mantienen; si la mesa no se puede recuperar, se iniciará una nueva."))return;
+ if(resultado(sistema.recuperar({confirmado:true}))){reiniciarVistaGuardada();notice("Datos compatibles recuperados. Ya puedes guardar de nuevo.");}
+}
 function deleteAll(){if(!window.confirm("¿Borrar de este navegador la partida, el objetivo, la ruta y todas tus builds guardadas? Esta acción no se puede deshacer. Exporta tus datos antes si quieres conservarlos."))return;if(resultado(sistema.borrarTodo({confirmado:true}))){selected=null;picking=null;previewId=null;previewRun=null;sistema.flujo("cerrar ficha",paso=>paso("Ficha de carta","cerrar",()=>ficha.cerrar()));detail=null;routePending=null;routeQuery="";routeRegisterQuery="";resetFilters();runEditor();notice("Datos locales borrados.");}}
 function updateRunField(el){
  const k=el.dataset.run;let val=el.value;
@@ -1734,7 +1869,7 @@ const actions={
  applyPiece(){const ctx=detail.context;if(!ctx)return;if(!editarPartida("editar",{...ctx,tier:detail.tier,ench:detail.ench}))return;$("#ficha").close();if(currentView()==="rutas")rutasView();},
  removePiece(){const o=selectedPiece();if(!o||!window.confirm(`¿Quitar ${cards.get(o.id).es} de tu partida? No se moverá al baúl.`))return;const {zone,key}=selected;if(editarPartida("quitar",{zone,key},false)){selected=null;redrawInventory();}},
  saveBuild(){if(stashBuild(run))notice(`Build guardada: ${run.name}.`);},
- export:exportRun,exportAll,deleteAll,
+ export:exportRun,exportAll,exportOriginales,recargarDatos,recuperarDatos,deleteAll,
  import(){ $("#file-import").click();}
 };
 document.addEventListener("click",e=>{
@@ -1809,6 +1944,8 @@ document.addEventListener("keydown",e=>{
 $("#ficha").addEventListener("click",e=>{if(e.target===$("#ficha")){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}});
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 $("#version").textContent="Datos del juego · "+new Intl.DateTimeFormat("es-ES",{dateStyle:"long",timeZone:"UTC"}).format(new Date(data.fecha+"T00:00:00Z"));
-window.addEventListener("hashchange",renderView);renderView();if(inicial.avisos.length)notice(inicial.avisos.join(" "));
+window.addEventListener("hashchange",renderView);
+window.addEventListener("storage",event=>{if(sistema.esClaveGuardada(event.key)){sistema.comprobarGuardado();renderEstadoGuardado();}});
+renderView();if(!inicial.ok)notice(inicial.mensaje);else if(inicial.avisos.length)notice(inicial.avisos.join(" "));
 
 })();

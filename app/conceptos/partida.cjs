@@ -26,7 +26,10 @@ function crearPartida({referencias,version,rarezas}){
    for(const o of p[zone]){if(!varianteValida(o,zone)||typeof o.key!=="string"||!/^[a-zA-Z0-9_-]{1,80}$/.test(o.key)||keys.has(o.key))return fallo("pieza_invalida","Una pieza no es compatible o está repetida.");keys.add(o.key);}
   }
   if(!p.board.every(o=>cabe(p,o,o.start,o.key)))return fallo("huecos_invalidos","Libera los huecos que quieres cerrar o revisa la posición.");
-  return exito({partida:congelar(clonar(soloPartida(p)))});
+  const normalizada=soloPartida(p),versionValida=p.version==null||typeof p.version==="string";
+  normalizada.version=typeof p.version==="string"?p.version:null;
+  for(const zone of ["board","stash","skills"])normalizada[zone]=p[zone].map(({key,id,tier,ench,start})=>({key,id,tier,ench,...(zone==="board"?{start}:{})}));
+  return exito({partida:congelar(clonar(normalizada)),avisos:versionValida?[]:["Versión de partida no reconocida; queda sin versión declarada."]});
  }
  let estado=congelar(nueva());
  const consultar=()=>clonar(estado);

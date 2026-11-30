@@ -17,11 +17,13 @@ const data=banco.consultar(),cards=new Map(data.cartas.map(c=>[c.id,c])),byEngli
 const tierNames=banco.rarezas,referencias=banco.referencias();
 const partida=crearPartida({referencias,version:data.version,rarezas:tierNames}),ruta=crearRuta({referencias,rarezas:tierNames}),objetivo=crearObjetivo({referencias,rarezas:tierNames}),archivo=crearArchivo(),ficha=crearFicha();
 const lectura=crearLectura({fichas:data.cartas.map(({id,size,tags,tiers,ench})=>({id,size,tags,tiers,ench}))});
-const sistema=crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage:localStorage});
+// Acceder de forma perezosa: el navegador puede lanzar una excepción incluso al leer localStorage.
+const storage={getItem:key=>window.localStorage.getItem(key),setItem:(key,valor)=>window.localStorage.setItem(key,valor),removeItem:key=>window.localStorage.removeItem(key)};
+const sistema=crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage});
 const inicial=sistema.inicializar();
 let run=sistema.consultar(),saved=archivo.consultar(),routeOffers=ruta.consultarOfertas(),detail=null;
 function refrescarDatos(){run=sistema.consultar();saved=archivo.consultar();routeOffers=ruta.consultarOfertas();}
-function resultado(r){if(!r.ok){notice(r.mensaje);return false;}refrescarDatos();if(r.avisos?.length)notice(r.avisos.join(" "));return true;}
+function resultado(r){if(!r.ok){if(r.parcial){refrescarDatos();if(typeof reiniciarVistaGuardada==="function")reiniciarVistaGuardada();}notice(r.mensaje);return false;}refrescarDatos();if(typeof renderEstadoGuardado==="function")renderEstadoGuardado();if(r.avisos?.length)notice(r.avisos.join(" "));return true;}
 const routeGuide=ruta.guia(),routeKeys=new Map(Object.entries(routeGuide.items).map(([key,item])=>[item.id,key])),routeCard=key=>cards.get(routeGuide.items[key]?.id);
 const routeActiveContext=p=>sistema.contexto(p);
 const routePlan=p=>ruta.routePlan(routeActiveContext(p)),routeHasShiny=p=>ruta.routeHasShiny(routeActiveContext(p)),automaticRouteBranch=p=>ruta.automaticRouteBranch(routeActiveContext(p)),routeBranchName=ruta.routeBranchName;
@@ -59,6 +61,7 @@ function preset(def){
 const routeChanges=(antes,despues)=>partida.compararDisposicion({antes,despues});
 let toastTimer;
 function notice(msg){
+ if(typeof renderEstadoGuardado==="function")renderEstadoGuardado();
  const dialog=$("#ficha");
  if(dialog.open){
   let inline=dialog.querySelector(".dialog-status");

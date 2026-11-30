@@ -5,8 +5,8 @@ const path = require("node:path");
 const vm = require("node:vm");
 const {createRequire}=require("node:module");
 
-function app(view=null,initial={},formato='fuentes') {
-  const storage=new Map(Object.entries(initial)),nodes=new Map();
+function app(view=null,initial={},formato='fuentes',opciones={}) {
+  const storage=initial instanceof Map?initial:new Map(Object.entries(initial)),nodes=new Map(),eventos=new Map();
   const node=selector=>{if(!nodes.has(selector))nodes.set(selector,{innerHTML:"",open:false,hidden:false,dataset:{},style:{},
     setAttribute(){},removeAttribute(){},replaceChildren(){this.innerHTML="";},querySelectorAll(){return[];},
     addEventListener(){},closest(){return this;},scrollIntoView(){},focus(){},classList:{add(){},remove(){},toggle(){}},close(){this.open=false;},showModal(){this.open=true;}});return nodes.get(selector);};
@@ -21,9 +21,10 @@ function app(view=null,initial={},formato='fuentes') {
       getElementById: id=>node('#'+id),
       querySelectorAll:()=>[],
     },
-    addEventListener() {},scrollTo(){},location:{hash:view?"#"+view:"#catalogo"},setTimeout:()=>0,clearTimeout(){},
+    addEventListener(tipo,fn){eventos.set(tipo,fn);},emitirEvento:(tipo,evento)=>eventos.get(tipo)?.(evento),scrollTo(){},location:{hash:view?"#"+view:"#catalogo"},setTimeout:()=>0,clearTimeout(){},
   });
   context.window = context;
+  if(opciones.bloquearAcceso){const original=context.localStorage;Object.defineProperty(context,"localStorage",{configurable:true,get(){throw Error("almacenamiento bloqueado");}});context.permitirAcceso=()=>Object.defineProperty(context,"localStorage",{configurable:true,writable:true,value:original});}
   if(formato!=="fuentes"){
     const js=formato==="web"?fs.readFileSync(path.join(__dirname,"..","app","aplicacion.js"),"utf8"):fs.readFileSync(path.join(__dirname,"..","Banco-The-Bazaar.html"),"utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
     vm.runInContext(js,context,{filename:formato});
@@ -693,4 +694,169 @@ test("mesa, catálogo, baúl, ficha y grafo usan la unidad del juego; miniaturas
  const ejecutar=app();
  const r=ejecutar(`(()=>{const c=routeCard('delta'),p=emptyRun();p.stash.push(piece(c));return [pieceStrip(p,'stash',false).includes('strip-card size-3'),thumbArt(c,c.base).includes('native-art size-3')];})()`);
  assert.deepEqual(Array.from(r),[true,true]);
+});
+
+// E-02: la persistencia se verifica con Map compartidos y originales sintéticos.
+const claveMesa="banco-the-bazaar-v1-mesa",claveBuilds="banco-the-bazaar-v1-builds";
+const agregarDisco="editarPartida('añadir',{id:routeCard('disc').id,zona:'board'},false)";
+function mesaSintetica(){const r=app();return structuredClone(r(`(()=>{const p=emptyRun();p.board.push({...piece(routeCard('disc')),start:0});return p;})()`));}
+
+test("E-02: una pestaña obsoleta no sobrescribe la mesa de otra y puede recargar",()=>{
+ const almacen=new Map(),a=app("mesa",almacen),b=app("mesa",almacen);
+ assert.equal(a(agregarDisco).ok,true);
+ const original=almacen.get(claveMesa);
+ const r=b(`sistema.editar({accion:'dato',datos:{campo:'name',valor:'Otra pestaña'}})`);
+ assert.equal(r.codigo,"conflicto_guardado");assert.equal(almacen.get(claveMesa),original);
+ b(`recargarDatos()`);assert.equal(b(`run.board.length`),1);assert.equal(b(`sistema.estadoGuardado().modo`),"listo");
+ assert.equal(b(`sistema.editar({accion:'dato',datos:{campo:'name',valor:'Renombrada'}}).ok`),true);
+ assert.equal(JSON.parse(almacen.get(claveMesa)).board.length,1);
+});
+
+test("E-02: el archivo concurrente no pierde builds",()=>{
+ const almacen=new Map(),a=app("mesa",almacen),b=app("mesa",almacen);
+ assert.equal(a(`sistema.guardarBuild().ok`),true);const original=almacen.get(claveBuilds);
+ assert.equal(b(`sistema.guardarBuild().codigo`),"conflicto_guardado");assert.equal(almacen.get(claveBuilds),original);
+ b(`recargarDatos()`);assert.equal(b(`sistema.guardarBuild().ok`),true);
+ const builds=JSON.parse(almacen.get(claveBuilds));assert.equal(builds.length,2);assert.equal(builds[1].key,JSON.parse(original)[0].key);
+});
+
+test("E-02: un evento storage anticipa el aviso persistente sin escribir",()=>{
+ const almacen=new Map(),a=app("mesa",almacen),b=app("mesa",almacen);
+ a(agregarDisco);const original=almacen.get(claveMesa);
+ b(`emitirEvento('storage',{key:'${claveMesa}'})`);
+ assert.equal(b(`sistema.estadoGuardado().modo`),"conflicto");assert.equal(b(`$('#estado-guardado').hidden`),false);
+ assert.match(b(`$('#estado-guardado').innerHTML`),/Otra pestaña/);assert.equal(almacen.get(claveMesa),original);
+});
+
+test("E-02: la confirmación de una propuesta no sobrescribe datos de otra pestaña",()=>{
+ const almacen=new Map(),a=app("rutas",almacen);
+ a(`routeClick({routeAction:'follow'})`);
+ const b=app("rutas",almacen);
+ b(`routeClick({routeOfferAdd:routeCard('disc').id});routeClick({routePreview:routeOffers[0].key})`);
+ assert.ok(b(`routePending.ok`));assert.equal(a(`sistema.guardarBuild().ok`),true);
+ const guardado=almacen.get(claveMesa);
+ assert.equal(b(`sistema.aceptar({propuesta:routePending,modo:'arrange'}).codigo`),"conflicto_guardado");
+ assert.equal(almacen.get(claveMesa),guardado);assert.equal(b(`run.board.length`),0);assert.equal(b(`ruta.consultarOfertas().length`),1);
+});
+
+test("E-02: el borrado en otra pestaña no resucita la mesa ni el archivo",()=>{
+ const almacen=new Map(),a=app("mesa",almacen);a(agregarDisco);a(`sistema.guardarBuild()`);
+ const b=app("mesa",almacen);assert.equal(a(`sistema.borrarTodo({confirmado:true}).ok`),true);
+ assert.equal(b(`sistema.editar({accion:'dato',datos:{campo:'day',valor:2}}).codigo`),"conflicto_guardado");
+ assert.equal(b(`sistema.guardarBuild().codigo`),"conflicto_guardado");assert.equal(almacen.has(claveMesa),false);assert.equal(almacen.has(claveBuilds),false);
+ b(`recargarDatos()`);assert.equal(b(`run.board.length+saved.length`),0);
+});
+
+test("E-02: una pestaña desactualizada no puede borrar datos recién guardados",()=>{
+ const almacen=new Map(),a=app("mesa",almacen),b=app("mesa",almacen);
+ a(agregarDisco);a(`sistema.guardarBuild()`);const copia=new Map(almacen);
+ assert.equal(b(`sistema.borrarTodo({confirmado:true}).codigo`),"conflicto_guardado");assert.deepEqual(almacen,copia);
+});
+
+test("E-02: el JSON ilegible se exporta sin alterar y solo se reemplaza con confirmación",()=>{
+ const ilegible='{una partida rota',archivo=JSON.stringify([{key:'valida',run:mesaSintetica()}]);
+ const almacen=new Map([[claveMesa,ilegible],[claveBuilds,archivo]]),r=app("mesa",almacen);
+ assert.equal(r(`inicial.codigo`),"recuperacion_pendiente");assert.equal(r(`run.board.length`),0);assert.equal(r(`saved.length`),1);
+ assert.match(r(`$('#estado-guardado').innerHTML`),/Descargar originales/);
+ assert.equal(r(`sistema.editar({accion:'dato',datos:{campo:'name',valor:'No sobrescribir'}}).codigo`),"recuperacion_pendiente");assert.equal(r(`sistema.guardarBuild().codigo`),"recuperacion_pendiente");
+ assert.equal(r(`sistema.exportarOriginales().documento.originales.mesa`),ilegible);assert.equal(r(`sistema.exportarTodo().documento.recuperacion.builds`),archivo);
+ assert.equal(r(`sistema.recuperar({confirmado:false}).codigo`),"cancelado");assert.equal(almacen.get(claveMesa),ilegible);
+ assert.equal(r(`sistema.recuperar({confirmado:true}).ok`),true);assert.equal(almacen.get(claveBuilds),archivo);assert.equal(JSON.parse(almacen.get(claveMesa)).board.length,0);
+ assert.equal(r(`sistema.estadoGuardado().modo`),"listo");assert.equal(r(agregarDisco).ok,true);
+});
+
+test("E-02: el archivo mixto conserva originales y todas las copias compatibles al recuperar",()=>{
+ const buena=mesaSintetica(),incompatible={...buena,board:[{...buena.board[0],id:'id-historico-ausente'}]};
+ const entradas=[{key:'vieja',run:incompatible},{key:'buena',run:buena},{key:'clave no válida',run:buena},{key:'buena_2',run:{...buena,name:'Otra válida'}}];
+ const almacen=new Map([[claveMesa,JSON.stringify(incompatible)],[claveBuilds,JSON.stringify(entradas)]]),originales=new Map(almacen),r=app("mesa",almacen);
+ assert.equal(r(`inicial.codigo`),"recuperacion_pendiente");assert.deepEqual(Array.from(r(`saved.map(b=>b.key)`)),['buena','buena_2']);
+ assert.equal(r(`sistema.guardarBuild().codigo`),"recuperacion_pendiente");assert.deepEqual(almacen,originales);
+ assert.equal(r(`sistema.exportarOriginales().documento.originales.builds`),originales.get(claveBuilds));assert.equal(r(`sistema.recuperar({confirmado:true}).ok`),true);
+ const recuperadas=JSON.parse(almacen.get(claveBuilds));assert.deepEqual(recuperadas.map(b=>b.key),['buena','buena_2']);assert.deepEqual(recuperadas[0].run.board,buena.board);assert.equal(recuperadas[1].run.name,"Otra válida");
+ assert.equal(JSON.parse(almacen.get(claveMesa)).board.length,0);
+});
+
+test("E-02: JSON null no se confunde con una clave ausente",()=>{
+ const almacen=new Map([[claveMesa,'null'],[claveBuilds,'null']]),r=app("mesa",almacen);
+ assert.equal(r(`inicial.codigo`),"recuperacion_pendiente");assert.deepEqual(Array.from(r(`sistema.estadoGuardado().pendientes`)),['mesa','builds']);
+ assert.equal(r(`sistema.exportarOriginales().documento.originales.mesa`),'null');assert.equal(almacen.get(claveMesa),'null');
+ const vacia=app("mesa",new Map());assert.equal(vacia(`inicial.ok`),true);assert.equal(vacia(`$('#estado-guardado').hidden`),true);
+});
+
+test("E-02: una recuperación obsoleta no sustituye un original que otra pestaña reparó",()=>{
+ const almacen=new Map([[claveMesa,'ilegible']]),a=app("mesa",almacen),b=app("mesa",almacen);
+ assert.equal(a(`sistema.recuperar({confirmado:true}).ok`),true);assert.equal(a(agregarDisco).ok,true);const original=almacen.get(claveMesa);
+ assert.equal(b(`sistema.recuperar({confirmado:true}).codigo`),"conflicto_guardado");assert.equal(almacen.get(claveMesa),original);
+ assert.equal(b(`sistema.exportarOriginales().documento.originales.mesa`),'ilegible');
+});
+
+test("E-02: el acceso a localStorage bloqueado no deja la aplicación en blanco",()=>{
+ const mesa=mesaSintetica(),almacen=new Map([[claveMesa,JSON.stringify(mesa)]]),r=app('mesa',almacen,'fuentes',{bloquearAcceso:true});
+ assert.equal(r(`inicial.codigo`),"almacenamiento_no_disponible");assert.match(r(`$('#mesa').innerHTML`),/Mi mesa/);assert.match(r(`$('#estado-guardado').innerHTML`),/No se puede acceder/);
+ assert.equal(r(`sistema.guardarBuild().codigo`),"almacenamiento_no_disponible");assert.equal(almacen.get(claveMesa),JSON.stringify(mesa));
+ r(`permitirAcceso();recargarDatos()`);assert.equal(r(`run.board.length`),1);assert.equal(r(`$('#estado-guardado').hidden`),true);
+});
+
+test("E-02: perder el permiso de lectura antes de escribir conserva el estado y el original",()=>{
+ const almacen=new Map(),r=app("mesa",almacen);r(agregarDisco);const original=almacen.get(claveMesa);
+ const res=r(`(()=>{localStorage.getItem=()=>{throw Error('bloqueado')};return sistema.editar({accion:'dato',datos:{campo:'name',valor:'No guardado'}})})()`);
+ assert.equal(res.codigo,"almacenamiento_no_disponible");assert.equal(r(`partida.consultar().name`),"Mi partida");assert.equal(almacen.get(claveMesa),original);
+});
+
+test("E-02: un fallo al borrar la segunda clave no resucita datos de la primera",()=>{
+ const almacen=new Map(),r=app("mesa",almacen);r(agregarDisco);r(`sistema.guardarBuild()`);const archivo=almacen.get(claveBuilds);
+ const res=r(`(()=>{const borrar=localStorage.removeItem;localStorage.removeItem=k=>{if(k.endsWith('builds'))throw Error('fallo');borrar(k)};return sistema.borrarTodo({confirmado:true})})()`);
+ assert.equal(res.ok,false);assert.equal(res.parcial,true);assert.equal(almacen.has(claveMesa),false);assert.equal(almacen.get(claveBuilds),archivo);
+ assert.equal(r(`partida.consultar().board.length`),0);assert.equal(r(`archivo.consultar().length`),1);assert.equal(r(`sistema.estadoGuardado().modo`),"borrado_parcial");
+ assert.equal(r(`sistema.guardarBuild().codigo`),"borrado_parcial");r(`recargarDatos()`);assert.equal(r(`run.board.length`),0);assert.equal(r(`saved.length`),1);
+});
+
+test("E-02: la normalización de campos importados conserva las piezas, las claves válidas y el orden",()=>{
+ const buena=mesaSintetica();const r=app();const enriquecida={...buena,version:{tipo:'desconocido'},campoAjeno:true,board:[{...buena.board[0],otraPropiedad:123}],stash:[{...buena.board[0],key:'baul_1',start:42,extra:true}],route:{id:'stelle-start-stop',branch:'auto',variant:null,extra:true},goal:{name:'Objetivo válido',extra:true,pieces:[{id:buena.board[0].id,tier:buena.board[0].tier,ench:'',extra:123}]}};
+ const res=r(`sistema.cargar({instantanea:${JSON.stringify(enriquecida)}})`);assert.equal(res.ok,true);assert.equal(res.avisos.length,1);
+ const guardada=r(`sistema.consultar()`);assert.equal(guardada.version,null);assert.equal(guardada.campoAjeno,undefined);assert.equal(guardada.board[0].otraPropiedad,undefined);assert.equal(guardada.board[0].key,buena.board[0].key);assert.equal(guardada.board[0].start,buena.board[0].start);assert.equal(guardada.stash[0].start,undefined);assert.equal(guardada.route.extra,undefined);assert.equal(guardada.goal.extra,undefined);assert.equal(guardada.goal.pieces[0].extra,undefined);
+});
+
+test("E-02: la edición rechazada muestra aviso persistente aun sin evento storage",()=>{
+ const almacen=new Map(),a=app("mesa",almacen),b=app("mesa",almacen);a(agregarDisco);
+ assert.equal(b(`$('#estado-guardado').hidden`),true);
+ assert.equal(b(`editarPartida('dato',{campo:'name',valor:'Obsoleta'},false)`),null);
+ assert.equal(b(`$('#estado-guardado').hidden`),false);
+ assert.match(b(`$('#estado-guardado').innerHTML`),/Otra pestaña/);
+});
+
+test("E-02: el fallo de escritura se mantiene visible después del aviso temporal",()=>{
+ const r=app("mesa");r(`localStorage.setItem=()=>{throw Error('quota')}`);
+ assert.equal(r(agregarDisco),null);assert.equal(r(`$('#estado-guardado').hidden`),false);
+ assert.match(r(`$('#estado-guardado').innerHTML`),/No se pudo guardar/);
+ assert.equal(r(`run.board.length`),0);
+});
+
+test("E-02: la previsualización rechazada por pérdida de acceso muestra aviso persistente",()=>{
+ const r=app("rutas");r(`routeClick({routeAction:'follow'});routeClick({routeOfferAdd:routeCard('disc').id})`);
+ assert.equal(r(`$('#estado-guardado').hidden`),true);
+ r(`localStorage.getItem=()=>{throw Error('bloqueado')};routeClick({routePreview:routeOffers[0].key})`);
+ assert.equal(r(`routePending`),null);assert.equal(r(`$('#estado-guardado').hidden`),false);
+ assert.match(r(`$('#estado-guardado').innerHTML`),/No se puede acceder/);
+});
+
+test("E-02: Exportar todo no afirma que incluye datos vigentes cuando otra pestaña cambió el almacenamiento",()=>{
+ const almacen=new Map(),a=app("mesa",almacen),b=app("mesa",almacen);a(agregarDisco);
+ assert.equal(b(`sistema.exportarTodo().codigo`),"conflicto_guardado");
+ b(`recargarDatos()`);assert.equal(b(`sistema.exportarTodo().documento.mesa.board.length`),1);
+});
+
+test("E-02: Exportar todo explica la falta de acceso en vez de entregar una copia vacía",()=>{
+ const r=app("mesa",new Map([[claveMesa,JSON.stringify(mesaSintetica())]]),"fuentes",{bloquearAcceso:true});
+ assert.equal(r(`sistema.exportarTodo().codigo`),"almacenamiento_no_disponible");
+});
+
+test("E-02: recuperación parcial conserva los originales descargables y no modifica la segunda clave fallida",()=>{
+ const malaMesa='JSON ilegible',malArchivo='otro JSON ilegible',almacen=new Map([[claveMesa,malaMesa],[claveBuilds,malArchivo]]),r=app("mesa",almacen);
+ r(`const guardarOriginal=localStorage.setItem;localStorage.setItem=(k,v)=>{if(k.endsWith('builds'))throw Error('cuota');guardarOriginal(k,v)}`);
+ const res=r(`sistema.recuperar({confirmado:true})`);assert.equal(res.codigo,"guardado_fallido");assert.equal(almacen.get(claveBuilds),malArchivo);assert.equal(JSON.parse(almacen.get(claveMesa)).board.length,0);
+ const originales=r(`sistema.exportarOriginales().documento.originales`);assert.equal(originales.mesa,malaMesa);assert.equal(originales.builds,malArchivo);
+ assert.deepEqual(Array.from(r(`sistema.estadoGuardado().pendientes`)),['builds']);assert.match(r(`sistema.estadoGuardado().mensaje`),/una parte/);
+ assert.equal(r(`sistema.guardarBuild().codigo`),"recuperacion_pendiente");
+ r(`localStorage.setItem=guardarOriginal`);assert.equal(r(`sistema.recuperar({confirmado:true}).ok`),true);assert.deepEqual(JSON.parse(almacen.get(claveBuilds)),[]);
 });

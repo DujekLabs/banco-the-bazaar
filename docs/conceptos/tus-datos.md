@@ -11,6 +11,8 @@ No es dueño de copias de Partida, Ruta, Build objetivo o Archivo. La coordinaci
 ## Acciones
 
 - Exportar todos los datos → archivo legible, sin cambiar la partida.
+- Descargar originales → archivo `banco-recuperacion-1` con los valores originales de las dos claves locales como cadenas sin reinterpretar (o `null` si ausentes). No es un formato de importación directa. Disponible cuando la lectura detecta datos incompatibles.
+- Recuperar datos compatibles → tras confirmación explícita, sustituir solo las claves incompatibles por la proyección válida; conservar entradas compatibles y no sobrescribir si otra pestaña ha cambiado los datos.
 - Solicitar borrado → confirmación explícita que describe partida, ruta, objetivo y builds guardadas. Cancelar no cambia nada.
 - Borrar confirmado → eliminación de los datos guardados y reinicio del estado de sesión o un error nombrado si el navegador impide el borrado.
 

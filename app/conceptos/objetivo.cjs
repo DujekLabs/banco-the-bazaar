@@ -4,7 +4,7 @@ function crearObjetivo({referencias,rarezas}){
  const fichas=new Map(referencias.map(c=>[c.id,c]));let estado=null;
  function validar({objetivo:g}){if(g==null)return exito({objetivo:null});
   if(typeof g.name!=="string"||g.name.length>100||!Array.isArray(g.pieces)||g.pieces.length>1010||!g.pieces.every(o=>{const c=fichas.get(o?.id);return c&&c.tiers.includes(o.tier)&&(o.ench===""||c.ench.includes(o.ench));}))return fallo("objetivo_incompatible","El objetivo no es compatible.");
-  return exito({objetivo:congelar(clonar(g))});}
+  return exito({objetivo:congelar({name:g.name,pieces:g.pieces.map(({id,tier,ench})=>({id,tier,ench}))})});}
  function aplicar({objetivo}){const r=validar({objetivo});if(r.ok)estado=r.objetivo;return r;}
  function comparar({objetivo,posesiones}){
   const owned=clonar(posesiones),wanted=objetivo.pieces.map((o,index)=>({o,index,match:null,exact:false}));

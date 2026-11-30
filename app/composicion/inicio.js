@@ -11,7 +11,7 @@ function renderView(){
   else{link.removeAttribute("aria-current");section.replaceChildren();}
  }
  if(view==="catalogo")catalog();else if(view==="mesa")runEditor();else if(view==="builds")buildsView();else rutasView();
- window.scrollTo(0,0);
+ renderEstadoGuardado();window.scrollTo(0,0);
 }
 function resetFilters(){cambiarFiltros(defaults);}
 function applyFilter(k,val){
@@ -25,7 +25,23 @@ function exportRun(){
  const a=document.createElement("a"),url=URL.createObjectURL(blob);
  a.href=url;a.download=(norm(run.name).replace(/[^a-z0-9]+/g,"-").slice(0,70)||"mesa")+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function exportAll(){const r=sistema.exportarTodo();if(!r.ok){notice(r.mensaje);return;}const url=URL.createObjectURL(new Blob([JSON.stringify(r.documento,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="banco-the-bazaar-tus-datos.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function descargarDatos(r,nombre){if(!r.ok){notice(r.mensaje);return;}const url=URL.createObjectURL(new Blob([JSON.stringify(r.documento,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download=nombre;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function exportAll(){descargarDatos(sistema.exportarTodo(),"banco-the-bazaar-tus-datos.json");}
+function exportOriginales(){descargarDatos(sistema.exportarOriginales(),"banco-the-bazaar-originales.json");}
+let estadoGuardadoVisible=null;
+function renderEstadoGuardado(){
+ const el=$("#estado-guardado"),estado=sistema.estadoGuardado(),firma=JSON.stringify(estado);
+ if(!el||firma===estadoGuardadoVisible)return;estadoGuardadoVisible=firma;
+ el.hidden=estado.modo==="listo";if(el.hidden){el.replaceChildren();return;}
+ const recuperable=estado.modo==="recuperacion";
+ el.innerHTML=`<h2 id="estado-guardado-titulo">${recuperable?"Recuperación de datos":"Guardado de tus datos"}</h2><p role="alert">${esc(estado.mensaje)}</p>${estado.detalle.length?`<ul>${estado.detalle.map(aviso=>`<li>${esc(aviso)}</li>`).join("")}</ul>`:""}${recuperable?'<p>Al continuar se reemplazarán solo los datos incompatibles. Las builds válidas se conservan; si la mesa no se puede recuperar, se iniciará una nueva.</p>':""}<div class="action-row">${estado.puedeExportarOriginales?'<button class="outline" data-act="exportOriginales">Descargar originales</button>':''}${recuperable?'<button class="primary" data-act="recuperarDatos">Conservar datos compatibles y continuar</button>':''}<button class="outline" data-act="recargarDatos">Recargar datos guardados</button></div>`;
+}
+function reiniciarVistaGuardada(){selected=null;picking=null;previewId=null;previewRun=null;routePending=null;routeQuery="";routeRegisterQuery="";renderView();}
+function recargarDatos(){const r=sistema.inicializar();refrescarDatos();reiniciarVistaGuardada();if(!r.ok)notice(r.mensaje);else notice("Datos guardados recargados.");}
+function recuperarDatos(){
+ if(!window.confirm("¿Continuar con los datos compatibles? Se reemplazarán los originales incompatibles. Descárgalos primero si quieres conservarlos. Las builds válidas se mantienen; si la mesa no se puede recuperar, se iniciará una nueva."))return;
+ if(resultado(sistema.recuperar({confirmado:true}))){reiniciarVistaGuardada();notice("Datos compatibles recuperados. Ya puedes guardar de nuevo.");}
+}
 function deleteAll(){if(!window.confirm("¿Borrar de este navegador la partida, el objetivo, la ruta y todas tus builds guardadas? Esta acción no se puede deshacer. Exporta tus datos antes si quieres conservarlos."))return;if(resultado(sistema.borrarTodo({confirmado:true}))){selected=null;picking=null;previewId=null;previewRun=null;sistema.flujo("cerrar ficha",paso=>paso("Ficha de carta","cerrar",()=>ficha.cerrar()));detail=null;routePending=null;routeQuery="";routeRegisterQuery="";resetFilters();runEditor();notice("Datos locales borrados.");}}
 function updateRunField(el){
  const k=el.dataset.run;let val=el.value;
@@ -52,7 +68,7 @@ const actions={
  applyPiece(){const ctx=detail.context;if(!ctx)return;if(!editarPartida("editar",{...ctx,tier:detail.tier,ench:detail.ench}))return;$("#ficha").close();if(currentView()==="rutas")rutasView();},
  removePiece(){const o=selectedPiece();if(!o||!window.confirm(`¿Quitar ${cards.get(o.id).es} de tu partida? No se moverá al baúl.`))return;const {zone,key}=selected;if(editarPartida("quitar",{zone,key},false)){selected=null;redrawInventory();}},
  saveBuild(){if(stashBuild(run))notice(`Build guardada: ${run.name}.`);},
- export:exportRun,exportAll,deleteAll,
+ export:exportRun,exportAll,exportOriginales,recargarDatos,recuperarDatos,deleteAll,
  import(){ $("#file-import").click();}
 };
 document.addEventListener("click",e=>{
@@ -127,4 +143,6 @@ document.addEventListener("keydown",e=>{
 $("#ficha").addEventListener("click",e=>{if(e.target===$("#ficha")){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}});
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 $("#version").textContent="Datos del juego · "+new Intl.DateTimeFormat("es-ES",{dateStyle:"long",timeZone:"UTC"}).format(new Date(data.fecha+"T00:00:00Z"));
-window.addEventListener("hashchange",renderView);renderView();if(inicial.avisos.length)notice(inicial.avisos.join(" "));
+window.addEventListener("hashchange",renderView);
+window.addEventListener("storage",event=>{if(sistema.esClaveGuardada(event.key)){sistema.comprobarGuardado();renderEstadoGuardado();}});
+renderView();if(!inicial.ok)notice(inicial.mensaje);else if(inicial.avisos.length)notice(inicial.avisos.join(" "));
