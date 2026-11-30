@@ -16,7 +16,7 @@ function app() {
     addEventListener() {},
   });
   context.window = context;
-  for (const file of ["datos.js", "modelo.js", "catalogo.js", "mesa.js", "fichas.js"]) {
+  for (const file of ["datos.js", "modelo.js", "catalogo.js", "lectura.js", "mesa.js", "fichas.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "app", file), "utf8"), context, { filename: file });
   }
   return code => vm.runInContext(code, context);
@@ -106,4 +106,95 @@ test("las cartas y fichas muestran la misma disponibilidad", () => {
   assert.doesNotMatch(result[2], /data-add="board" disabled/);
   assert.match(result[3], /data-add="board" disabled/);
   assert.match(result[3], /class="primary" data-add="stash"/);
+});
+
+test("las relaciones de vuelo respetan los vecinos y las fuentes posibles", () => {
+  const run = app();
+  const result = run(`(() => {
+    const p=preset(originals[0]);
+    const edges=boardRelations(p);
+    const names=os=>os.map(o=>cards.get(o.id).en);
+    const direct=edges.find(e=>e.kind==="flight"&&!e.conditional&&names(e.from).includes("Freefall Simulator"));
+    const reaction=edges.find(e=>e.kind==="flight"&&e.conditional&&names(e.to).includes("Flame Jet Drone"));
+    return [names(direct.to),names(reaction.from)];
+  })()`);
+  assert.deepEqual(Array.from(result[0]), ["Balloon Engine","Flame Jet Drone"]);
+  assert.ok(result[1].includes("Freefall Simulator"));
+  assert.ok(result[1].includes("Balloon Engine"));
+  assert.ok(!result[1].includes("Solar Drone"));
+});
+
+test("Jules: el frío, la carga y el multilanzamiento siguen la disposición", () => {
+  const run = app();
+  const result = run(`(() => {
+    const p=preset(originals[2]);
+    const edges=boardRelations(p);
+    const names=os=>os.map(o=>cards.get(o.id).en);
+    const skillet=edges.find(e=>e.kind==="multi"&&names(e.to).includes("Skillet"));
+    const sauce=edges.find(e=>e.kind==="multi"&&names(e.to).includes("Hot Sauce"));
+    const pepper=edges.find(e=>e.kind==="charge"&&names(e.from).includes("Black Pepper"));
+    const cold=temperatureMap(p);
+    const chilled=p.board.filter(o=>cold.get(o.key).has("frío"));
+    return [names(skillet.from),names(sauce.from),names(pepper.to),names(chilled)];
+  })()`);
+  assert.deepEqual(Array.from(result[0]), ["Sorbet","Hot Sauce"]);
+  assert.deepEqual(Array.from(result[1]), ["Skillet","Black Pepper"]);
+  assert.deepEqual(Array.from(result[2]), ["Hot Sauce"]);
+  assert.deepEqual(Array.from(result[3]), ["Excellent Vintage","Refrigerator","Sorbet"]);
+});
+
+test("una temperatura desconocida no activa el refrigerador y una parrilla no exige temperatura previa", () => {
+  const run = app();
+  const result = run(`(() => {
+    const p={...emptyRun(),hero:"Jules",capacity:8,sockets:{0:"?"}};
+    const item=(name,start)=>({...piece(byEnglish.get(name)),start});
+    p.board=[item("Refrigerator",0),item("Sorbet",2),item("Grill",4),item("Hot Sauce",7)];
+    const temp=temperatureMap(p);
+    return p.board.map(o=>[...temp.get(o.key)]);
+  })()`);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), [[],[],[],["calor"]]);
+});
+
+test("el orden base conserva empates y excluye los pasivos", () => {
+  const run = app();
+  const result = run(`(() => {
+    const p=preset(originals[0]);
+    const order=activationGroups(p);
+    return [order.groups.map(g=>g.seconds),order.groups.map(g=>g.pieces.map(o=>cards.get(o.id).en)),order.withoutTime.map(o=>cards.get(o.id).en)];
+  })()`);
+  assert.deepEqual(Array.from(result[0]), [2,4,5,5.002,6]);
+  assert.deepEqual(Array.from(result[1][2]), ["Balloon Engine","Flame Jet Drone"]);
+  assert.deepEqual(Array.from(result[2]), ["Headset"]);
+});
+
+test("un hueco vacío impide una relación de vecindad", () => {
+  const run = app();
+  const result = run(`(() => {
+    const p={...emptyRun(),hero:"Jules",capacity:5};
+    const item=(name,start)=>({...piece(byEnglish.get(name)),start});
+    p.board=[item("Skillet",0),item("Hot Sauce",3)];
+    return boardRelations(p).filter(e=>e.kind==="multi").length;
+  })()`);
+  assert.equal(result, 0);
+});
+
+test("los grupos de uso incluyen las habilidades sin atribuirles enfriamiento", () => {
+  const run=app();
+  const result=run(`(() => {
+    const p=preset(originals[0]);
+    const edge=boardRelations(p).find(e=>e.kind==="use"&&e.to.some(o=>cards.get(o.id).en==="Hot Wheels"));
+    return [edge.from.map(o=>cards.get(o.id).en),activationGroups(p).groups.flatMap(g=>g.pieces.map(o=>cards.get(o.id).en))];
+  })()`);
+  assert.deepEqual(Array.from(result[0]), ["Solar Drone","Balloon Engine","Flame Jet Drone"]);
+  assert.ok(!result[1].includes("Hot Wheels"));
+});
+
+test("el mapa distingue los eventos de las relaciones y muestra el tiempo base", () => {
+  const run=app();
+  const html=run(`readingPanel(preset(originals[0]),true)`);
+  assert.match(html,/Mapa de sinergias/);
+  assert.match(html,/Posible desencadenante/);
+  assert.match(html,/data-locate=/);
+  assert.match(html,/5,002 s/);
+  assert.match(html,/Empate nominal/);
 });

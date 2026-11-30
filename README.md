@@ -16,6 +16,6 @@ Al publicar cambios en JavaScript o CSS, actualiza el parámetro `v` de sus refe
 
 ## Pruebas
 
-Con Node.js 18 o posterior, ejecuta `node --test tools/probar_web.cjs` para comprobar colocaciones, selector, fichas y comparación de objetivos.
+Con Node.js 18 o posterior, ejecuta `node --test tools/probar_web.cjs` para comprobar colocaciones, selector, fichas, comparación de objetivos y lectura de sinergias y tiempos base.
 
 The Bazaar y las ilustraciones de las cartas pertenecen a sus respectivos titulares. Proyecto de aficionados independiente.

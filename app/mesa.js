@@ -2,18 +2,6 @@
 let selected=null, previewId=null, drag=null;
 const temperatures={"frío":"Enfriado",calor:"Calentado","?":"Sin confirmar"};
 function selectedPiece(p=run){return selected?p[selected.zone]?.find(o=>o.key===selected.key):null;}
-function neighbours(p,o){return p.board.filter(q=>q.start+cards.get(q.id).size===o.start||o.start+cards.get(o.id).size===q.start).sort((a,b)=>a.start-b.start);}
-function temperatureMap(p){
- const m=new Map(p.board.map(o=>[o.key,new Set()]));
- if(p.hero!=="Jules")return m;
- for(const o of p.board)for(let i=o.start;i<o.start+cards.get(o.id).size;i++){const v=p.sockets[i];if(v==="frío"||v==="calor")m.get(o.key).add(v);}
- let changed=true;
- while(changed){changed=false;for(const o of p.board){
-  if(o.id!==byEnglish.get("Refrigerator").id||!m.get(o.key).has("frío"))continue;
-  for(const n of neighbours(p,o))if(!m.get(n.key).has("frío")){m.get(n.key).add("frío");changed=true;}
- }}
- return m;
-}
 function boardHtml(p,editable){
  const states=temperatureMap(p);
  const slots=Array.from({length:p.capacity},(_,i)=>`<button class="slot" style="grid-column:${i+1}" data-pos="${i}" aria-label="Hueco ${i+1}" ${editable?"":"disabled"}>＋</button>`).join("");
@@ -29,22 +17,6 @@ function boardHtml(p,editable){
 function pieceStrip(p,zone,editable){
  if(!p[zone].length)return `<p class="quiet">${zone==="skills"?"Sin habilidades registradas.":"El baúl está vacío."}</p>`;
  return `<div class="strip">${p[zone].map(o=>{const c=cards.get(o.id);return `<button class="strip-card ${selected?.key===o.key&&editable?"selected":""}" draggable="${editable}" data-piece="${o.key}" data-zone="${zone}" ${editable?`aria-pressed="${selected?.key===o.key}"`:""}>${art(c)}<span><b>${esc(c.es)}</b><small>${esc(o.tier)}${o.ench?" · "+esc(enchantNames[o.ench]):""}</small></span></button>`;}).join("")}</div>`;
-}
-function synergies(p){
- const ordered=[...p.board].sort((a,b)=>a.start-b.start),states=temperatureMap(p),lines=[];
- const names=os=>os.map(o=>cards.get(o.id).es).join(" y ");
- for(const o of ordered){
-  const c=cards.get(o.id),near=neighbours(p,o);
-  if(c.en==="Freefall Simulator"&&near.length){
-   const seconds=c.tiers[o.tier].segundos;
-   lines.push(`${c.es} alterna el vuelo de ${names(near)}${seconds?` cada ${seconds} s de enfriamiento base`:""}.`);
-  }
-  if(c.en==="MagShield")lines.push(`${c.es} alterna el vuelo de tus objetos. ${c.tiers[o.tier].efectos.at(-1)[1]}.`);
-  if(c.en==="Balloon Engine"&&ordered.length>1)lines.push(`${c.es} reacciona a los despegues. ${c.tiers[o.tier].efectos.at(-1)[1]}.`);
-  if(c.en==="Refrigerator"&&near.length&&states.get(o.key).has("frío"))lines.push(`${c.es} está Enfriado y transmite el frío a ${names(near)}.`);
-  if(c.en==="Skillet"){const food=near.filter(x=>cards.get(x.id).tags.includes("Food"));if(food.length)lines.push(`${c.es} tiene ${food.length} ${food.length===1?"Comida adyacente":"Comidas adyacentes"} (${names(food)}).`);}
- }
- return lines.length?`<ul class="links-list">${lines.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:`<p class="quiet">Consulta los efectos de cada carta para revisar sus activaciones.</p>`;
 }
 function editorTools(){
  const o=selectedPiece();if(!o)return "";
@@ -77,7 +49,7 @@ function runEditor(){
  <div class="panel form-grid"><label class="field name-field">${sectionLabel("Nombre de la partida")}<input data-run="name" maxlength="100" value="${esc(p.name)}"></label><label class="field">${sectionLabel("Héroe")}<select data-run="hero">${options(["Stelle","Jules"],p.hero)}</select></label>${[["day","Día"],["level","Nivel"],["capacity","Huecos"]].map(([k,l])=>`<label class="field">${sectionLabel(l)}<input type="number" min="1" max="${k==="capacity"?10:99}" data-run="${k}" value="${p[k]??""}" placeholder="–"></label>`).join("")}</div>
  <div class="panel"><div class="panel-head"><div><h2>Tablero</h2><p>${used(p)} de ${p.capacity} huecos ocupados · ${p.capacity-used(p)} libres</p></div><button class="primary" data-picker="board">${icon("plus")} Objeto</button></div>${boardHtml(p,true)}${p.hero==="Jules"?`<p class="socket-help">Pulsa bajo cada hueco para alternar su temperatura. ❄ Enfriado · ♨ Calentado · ? Sin confirmar</p>`:""}${selected?.zone==="board"?editorTools():p.board.length?'<p class="quiet board-help">Selecciona una pieza para mejorarla, moverla o consultar sus efectos.</p>':""}</div>
  ${[["stash","Baúl","Objeto"],["skills","Habilidades","Habilidad"]].map(([z,title,add])=>`<div class="panel" data-dropzone="${z}"><div class="panel-head"><h2>${title} <small>${p[z].length}</small></h2><button class="outline" data-picker="${z}">${icon("plus")} ${add}</button></div>${pieceStrip(p,z,true)}${selected?.zone===z?editorTools():""}</div>`).join("")}
- ${goalPanel(p)}<div class="panel"><h2>Sinergias de la mesa</h2>${synergies(p)}</div><div class="panel"><label class="field">${sectionLabel("Notas de la partida")}<textarea data-run="notes" maxlength="12000" rows="3" placeholder="Qué funcionó, qué te faltó…">${esc(p.notes)}</textarea></label></div>`;
+ ${goalPanel(p)}<div class="panel reading-panel">${readingPanel(p,true)}</div><div class="panel"><label class="field">${sectionLabel("Notas de la partida")}<textarea data-run="notes" maxlength="12000" rows="3" placeholder="Qué funcionó, qué te faltó…">${esc(p.notes)}</textarea></label></div>`;
  paintArt($("#mesa"));
 }
 function previewObject(){
@@ -87,7 +59,7 @@ function previewObject(){
 let previewRun=null;
 function buildsView(){
  const v=previewObject(),el=$("#builds");previewRun=v?.p||null;
- if(v){const {p,def}=v;el.innerHTML=`<button class="text-btn back" data-act="allBuilds">${icon("left")} Todas las builds</button><div class="page-head"><div><div class="eyebrow">${esc(p.hero)} · ${def?"PARTIDA GANADORA":"BUILD GUARDADA"}</div><h1>${esc(p.name)}</h1><p>${def?`${def.wins} victorias · ${def.prestige} de prestigio · ${def.hp} de salud · `:""}Nivel ${p.level??"sin registrar"}${p.day?` · Día ${p.day}`:""}</p></div><div class="action-row"><button class="outline" data-act="goalFromBuild">Fijar como objetivo</button><button class="primary" data-act="useBuild">Usar en mi mesa ${icon("arrow")}</button></div></div><div class="panel"><div class="panel-head"><h2>Orden de la mesa</h2><span>${used(p)} / ${p.capacity} huecos</span></div>${boardHtml(p,false)}</div><div class="panel"><h2>Habilidades</h2>${pieceStrip(p,"skills",false)}</div>${p.stash.length?`<div class="panel"><h2>Baúl</h2>${pieceStrip(p,"stash",false)}</div>`:""}<div class="panel"><h2>Sinergias de la mesa</h2>${synergies(p)}</div>${p.notes?`<div class="panel"><h2>Notas de la partida</h2><p class="notes">${esc(p.notes)}</p></div>`:""}`;}
+ if(v){const {p,def}=v;el.innerHTML=`<button class="text-btn back" data-act="allBuilds">${icon("left")} Todas las builds</button><div class="page-head"><div><div class="eyebrow">${esc(p.hero)} · ${def?"PARTIDA GANADORA":"BUILD GUARDADA"}</div><h1>${esc(p.name)}</h1><p>${def?`${def.wins} victorias · ${def.prestige} de prestigio · ${def.hp} de salud · `:""}Nivel ${p.level??"sin registrar"}${p.day?` · Día ${p.day}`:""}</p></div><div class="action-row"><button class="outline" data-act="goalFromBuild">Fijar como objetivo</button><button class="primary" data-act="useBuild">Usar en mi mesa ${icon("arrow")}</button></div></div><div class="panel"><div class="panel-head"><h2>Orden de la mesa</h2><span>${used(p)} / ${p.capacity} huecos</span></div>${boardHtml(p,false)}</div><div class="panel"><h2>Habilidades</h2>${pieceStrip(p,"skills",false)}</div>${p.stash.length?`<div class="panel"><h2>Baúl</h2>${pieceStrip(p,"stash",false)}</div>`:""}<div class="panel reading-panel">${readingPanel(p,false)}</div>${p.notes?`<div class="panel"><h2>Notas de la partida</h2><p class="notes">${esc(p.notes)}</p></div>`:""}`;}
  else{
  const tile=(id,p,c,meta)=>`<button class="build-tile" data-preview="${esc(id)}"><div>${c?art(c):icon("board")}</div><section><small>${esc(p.hero)}</small><h3>${esc(p.name)}</h3><p>${esc(meta)}</p></section><span class="tile-arrow">${icon("arrow")}</span></button>`;
  el.innerHTML=`<div class="page-head"><div><div class="eyebrow"><span class="rule"></span> CUADERNO DE PARTIDAS</div><h1>Builds</h1></div><button class="primary" data-act="goMesa">Abrir mi mesa ${icon("arrow")}</button></div><h2 class="list-title">Tus partidas ganadoras</h2><div class="build-grid">${originals.map(d=>tile(d.id,d,byEnglish.get(d.cover),`${d.wins} victorias · ${d.prestige} de prestigio`)).join("")}</div><h2 class="list-title">Builds guardadas</h2>${saved.length?`<div class="build-grid">${saved.map(b=>tile(b.key,b.run,cards.get(b.run.board[0]?.id),`${used(b.run)} huecos ocupados · Nivel ${b.run.level??"sin registrar"}`)).join("")}</div>`:'<div class="empty"><h3>Aún no has guardado una build</h3><p>Usa «Guardar build» en Mi mesa para conservar una partida.</p></div>'}`;
