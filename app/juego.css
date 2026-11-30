@@ -1,0 +1,116 @@
+/* Piezas, relojes, cabeceras y emblemas de la interfaz de The Bazaar. */
+:root {
+  --board: #1b171e;
+  --focus: #f0be7f;
+}
+body {background:radial-gradient(ellipse 90% 25rem at 50% 2rem,#29212b,transparent 92%),var(--paper)}
+.top {background:#19151c}
+.brand-mark {background:#302432;box-shadow:inset 0 0 0 2px #302432,inset 0 0 0 3px #967448}
+.brand em {color:#ecc994}
+.hero {border:1px solid #50404b}
+.hero-btn,.primary {background:#513824;color:#ffdb9f;border:1px solid #94704c}
+.hero-btn:hover,.primary:hover {background:#684830;color:#ffe8bf}
+.top nav a[aria-current] {box-shadow:inset 0 -2px #c39967}
+.kind-group button[aria-pressed=true] {background:#503a32;color:#f7d3a3}
+input::placeholder,textarea::placeholder {color:#b3a4ae}
+.searchbox input {color:var(--ink)}
+.field select,.field input,.field textarea,.sort select {background:#1c181f}
+select option {color:var(--ink);background:#241e28}
+.tier[aria-pressed=true] {color:var(--tone);background:#392f38;border-color:var(--tone);box-shadow:inset 0 -2px var(--tone)}
+.filter-label,.eyebrow {font-size:11px}
+.filters fieldset {margin-top:14px;padding:0 0 14px}
+.filters legend {padding:0}
+.hero-options {grid-template-columns:1fr 1fr;gap:5px}
+.hero-options label {position:relative;min-height:33px;justify-content:center;background:#1b171e;border:1px solid #433743;border-radius:5px;text-align:center;font-size:12px}
+.hero-options label:has(:checked) {background:#3b2b32;border-color:#967650;color:#f6d49c}
+.hero-options label:has(:focus-visible) {outline:2px solid var(--focus);outline-offset:1px}
+.hero-options input {position:absolute;width:100%;height:100%;inset:0;opacity:0;cursor:pointer}
+.shared-option {display:flex;align-items:center;gap:7px;margin-top:12px;color:#e8c99e;font-size:13px;cursor:pointer}
+.shared-option input {accent-color:#c5a078;width:16px;height:16px;margin:0}
+#hits {font-variant-numeric:tabular-nums;color:#d2bfae}
+.art-stage,.detail-img {
+  display:grid;place-items:center;position:relative;isolation:isolate;
+  background:radial-gradient(ellipse at 50% 58%,#3a2d3b 0%,#251e29 52%,#1b171e 85%);
+}
+.art-stage {width:100%;aspect-ratio:1.5;height:auto;border-bottom:1px solid #3e323f}
+.card {border-radius:9px;background:linear-gradient(160deg,#28222a,#211c24)}
+.card:hover,.card:focus-visible {border-color:#b39064;box-shadow:0 6px 15px #09070c60;transform:none}
+.card-copy {padding:10px 11px 12px;gap:8px}
+.card-copy strong {color:#f4ddbd;line-height:1.12}
+.card-badges {display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.card-badges>span {border:1px solid #524450;border-radius:4px;padding:1px 5px;background:#29232c;color:#c8bbc2;font-size:10px;line-height:1.45}
+.card-badges .origin {color:#e4c59d;border-color:#614a41}
+.card-badges .shared {color:#acd6cf;border-color:#405957}
+.card-badges .rarity {color:var(--tone);margin:0;gap:4px}
+.card-badges .rarity i {width:4px;height:4px}
+.bronce {--frame-pos:0%;--edge-image:url(interfaz/panel-bronze.webp)}
+.plata {--frame-pos:25%;--edge-image:url(interfaz/panel-silver.webp)}
+.oro {--frame-pos:50%;--edge-image:url(interfaz/panel-gold.webp)}
+.diamante {--frame-pos:75%;--edge-image:url(interfaz/panel-diamond.webp)}
+.legendaria {--frame-pos:100%;--edge-image:url(interfaz/panel-legendary.webp)}
+.size-0 {--ratio:1;--frames:url(interfaz/marcos-habilidad.webp)}
+.size-1 {--ratio:.5;--frames:url(interfaz/marcos-1.webp)}
+.size-2 {--ratio:1;--frames:url(interfaz/marcos-2.webp)}
+.size-3 {--ratio:1.5;--frames:url(interfaz/marcos-3.webp)}
+.native-art {position:relative;display:block;isolation:isolate;aspect-ratio:var(--ratio);filter:drop-shadow(0 4px 5px #08050bb8)}
+.art-stage .native-art {height:89%;max-width:96%}
+.native-art::after {content:"";position:absolute;inset:0;background:var(--frames) var(--frame-pos) center/500% 100% no-repeat;pointer-events:none}
+.native-art img {position:absolute;left:3%;top:3%;height:94%;width:94%;border-radius:5%;object-fit:cover;display:block}
+.native-art.size-0 img {inset:7%;width:86%;height:86%;border-radius:50%;object-fit:contain}
+.board-card {border:0;background:transparent}
+.board-card .native-art {width:100%;height:100%}
+.board-card.selected {box-shadow:inset 0 0 0 3px var(--focus)}
+.detail-top {background:radial-gradient(ellipse at 16% 50%,#392c37,#241d27 76%)}
+.detail-img {height:105px;aspect-ratio:auto;border-radius:6px}
+.detail-img .native-art {height:90%;max-width:98%}
+.detail-size {font-size:12px;color:var(--sub)}
+#vista-carta {
+  position:fixed;z-index:15;width:min(385px,calc(100vw - 16px));max-height:calc(100dvh - 16px);
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:6px;
+  filter:drop-shadow(0 5px 9px #08060cd9);
+}
+.game-panel {color:#ffdbab;text-align:left;padding:0 3px 4px;line-height:1.27}
+.game-tags {display:flex;flex-wrap:wrap;gap:3px;padding:0 6px 3px}
+.game-tags>span {color:#bcbeff;background:#201b32;border:1px solid #665b76;border-radius:4px;padding:2px 6px;font-weight:800;font-size:10px;letter-spacing:.06em;text-transform:uppercase}
+.game-name {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:58px;padding:10px 18px;
+  background:#2b1d12 url(interfaz/cabeceras.webp) var(--frame-pos) center/500% 100% no-repeat;
+  border-radius:9px 9px 0 0;
+}
+.game-name strong,.game-name h2 {font:700 clamp(23px,2.4vw,32px)/1.04 Georgia,serif;letter-spacing:-.035em;color:#ffd19b;text-shadow:0 2px 2px #100a08}
+.sigil {height:38px;width:38px;flex:none;background:url(interfaz/heroes.webp) 0 center/200% 100% no-repeat;filter:brightness(0) saturate(100%) invert(57%) sepia(48%) saturate(507%) hue-rotate(350deg);opacity:.78}
+.sigil.jules {background-position:100% center}
+.game-lines,.game-enchant {
+  list-style:none;margin:-2px 0 0;padding:11px 15px;
+  background:linear-gradient(115deg,#362819,#211810 78%);border:3px solid transparent;
+  border-image:var(--edge-image) 30 fill / 10px stretch;
+}
+.game-lines li {display:flex;align-items:center;gap:8px;padding:6px 0;font-weight:700;font-size:15px;line-height:1.4;border:0}
+.game-lines li+li {border-top:1px solid #68503e7d}
+.effect-symbol {font-size:13px;color:#cfa165;flex:none}
+.game-clock {
+  width:62px;height:57px;display:flex;flex:none;flex-direction:column;align-items:center;justify-content:center;padding-right:7px;
+  margin-left:-11px;background:url(interfaz/relojes.webp) var(--frame-pos) center/500% 100% no-repeat;color:#f6e9d9;
+}
+.game-clock b {font:800 19px/1 var(--sans);font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}
+.game-clock small {font-weight:800;font-size:9px;line-height:1.2;color:#f5bf83}
+.game-panel .word-haste {color:#38e0d3}.game-panel .word-heat {color:#ffa35a}
+.game-panel .word-ice {color:#8dddff}.game-panel .word-toxic {color:#a5de78}
+.game-panel .word-shield {color:#f3d474}.game-panel .word-damage {color:#ff9784}
+.game-panel .word-heal {color:#b2e098}.game-panel .word-fly {color:#a9c8ff}
+.game-enchant {font-size:13px}.game-enchant>b {color:#d9b3f0}
+.game-enchant .ench-list {padding:0;background:none;color:#dfcbb8}
+.detail-body .game-panel {margin:15px 0}
+.detail-body>p {margin:10px 0}
+@media(max-width:720px) {
+  .cat-layout>.filter-toggle {align-self:flex-start;min-width:100px}
+  .filter-toggle[aria-expanded=true] {border-color:#b08c60;color:#f7d6a5}
+  .hero-options {grid-template-columns:repeat(4,1fr)}
+  .card-copy {padding:9px 8px}
+  .detail-img {height:76px}
+  .game-name {padding:10px 14px}
+}
+@media(max-width:360px) {
+  .hero-options {grid-template-columns:1fr 1fr}
+  .game-lines {padding:9px}
+}

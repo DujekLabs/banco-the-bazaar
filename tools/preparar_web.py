@@ -66,7 +66,14 @@ def portatil(datos, destino):
             imagen.save(memoria, format="WEBP", quality=80, method=4)
         carta["img"] = "data:image/webp;base64," + base64.b64encode(memoria.getvalue()).decode("ascii")
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    html = html.replace('<link rel="stylesheet" href="app/estilos.css">',"<style>" + (APP / "estilos.css").read_text(encoding="utf-8") + "</style>")
+    def inline_stylesheet(match):
+        path = ROOT / match[1]
+        def inline_asset(asset):
+            image = (path.parent / asset[1]).read_bytes()
+            return "url(data:image/webp;base64," + base64.b64encode(image).decode("ascii") + ")"
+        css = re.sub(r"url\((interfaz/[a-z0-9-]+\.webp)\)", inline_asset, path.read_text(encoding="utf-8"))
+        return "<style>" + css + "</style>"
+    html = re.sub(r'<link rel="stylesheet" href="([^"]+)">', inline_stylesheet, html)
     # Inline scripts run after the DOM, matching the deferred files in the normal entry point.
     archivos = re.findall(r'<script defer src="([^"]+)"></script>', html)
     html = re.sub(r'<script defer src="[^"]+"></script>\n?', '', html)
