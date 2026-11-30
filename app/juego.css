@@ -135,6 +135,30 @@ select option {color:var(--ink);background:#241e28}
 .card-badges .featured-count {color:#f2cc8a;border-color:#9a774a;display:inline-flex;align-items:center;gap:4px}
 .featured-count .ico {width:12px;height:12px}
 .catalog-showcase {margin-top:32px}
+.selection {margin-top:13px;padding:12px;background:#2b222c;border:1px solid #75616e;border-radius:8px}
+.selection .action-row {align-items:center}
+.selection .primary,.selection .outline {min-height:39px}
+.board-help {font-size:12px}
+.goal-progress {display:block;width:100%;height:13px;accent-color:#b4d2a3;border:0;border-radius:9px;overflow:hidden;background:#352c37}
+.goal-progress::-webkit-progress-bar {background:#352c37}
+.goal-progress::-webkit-progress-value {background:#b4d2a3}
+.goal-progress::-moz-progress-bar {background:#b4d2a3}
+.goal-summary {display:flex;flex-wrap:wrap;gap:7px 15px;margin:9px 0 17px;font-size:13px;color:var(--sub)}
+.goal-summary span:nth-child(1) {color:#c2dfa9}
+.goal-summary span:nth-child(2) {color:#f0cb8f}
+.goal-group-title {font-size:20px;margin:17px 0 9px}
+.goal-group-title small {font:600 12px var(--sans);color:var(--sub)}
+.goal-entry {min-width:0;background:#211c24;border:1px solid #584954;border-radius:7px;padding:6px;display:flex;flex-direction:column;justify-content:space-between}
+.goal-entry.complete {border-color:#617d58}
+.goal-entry.upgrade {border-color:#a58252}
+.goal-entry .goal-card {background:transparent;border:0;width:100%;padding:3px;align-items:flex-start;min-height:56px}
+.goal-card>span {min-width:0;overflow-wrap:anywhere}
+.goal-entry-footer {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:3px;padding:6px 3px 0;border-top:1px solid var(--edge);margin-top:5px}
+.goal-entry-footer .goal-state {font-size:11px;display:flex;align-items:center;gap:3px;color:#d1bec9}
+.goal-entry.complete .goal-state {color:#c2dfa9}
+.goal-entry.upgrade .goal-state {color:#f0cb8f}
+.goal-entry-footer .ico {width:13px;height:13px}
+.goal-entry-footer .goal-locate {font-size:11px;padding:4px;min-height:27px;background:#312831;border:1px solid #705b69;color:#edcb97}
 @media(max-width:720px) {
   .catalog-kinds {gap:6px;margin-bottom:12px}
   .catalog-kinds button {flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:5px;padding:9px 5px;font-size:13px;line-height:1.2;min-height:88px}

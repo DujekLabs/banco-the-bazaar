@@ -8,7 +8,7 @@ La partida activa conserva su versión declarada, héroe, nombre, día, nivel y 
 
 ## Acciones
 
-Colocar o mover (pieza, zona, posición) → distribución válida o rechazo por falta de espacio. Editar (instancia, variante) → misma instancia. Quitar (instancia) → zona actualizada. Ajustar capacidad (huecos) → tablero válido o rechazo. Exportar (partida) → JSON de una partida. Importar (JSON) → partida validada o aviso de incompatibilidad.
+Colocar o mover (pieza, zona, posición) → distribución válida o rechazo por falta de espacio. Editar (instancia, variante) → misma instancia. Subir rareza (instancia) → siguiente rareza disponible, conservando encantamiento y posición. Quitar (instancia) → zona actualizada. Ajustar capacidad (huecos) → tablero válido o rechazo. Nueva partida → mesa inicial vacía del héroe actual, conservando la anterior si contiene cambios. Exportar (partida) → JSON de una partida. Importar (JSON) → partida validada o aviso de incompatibilidad.
 
 ## Prueba de comportamiento
 

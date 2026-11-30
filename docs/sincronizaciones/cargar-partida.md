@@ -4,8 +4,8 @@
 
 | Cuando | Donde | Entonces |
 |---|---|---|
-| El jugador usa una build ganadora, recupera una guardada o importa una partida. | La composición pasa la validación contra el banco actual. La importación, además, requiere el formato de intercambio admitido. | La aplicación abre la composición en la mesa. Si difiere de la activa, conserva primero la anterior cuando contiene trabajo según el criterio de la aplicación y aún no existe una copia idéntica. |
+| El jugador inicia una partida, usa una build ganadora, recupera una guardada o importa una partida. | La composición pasa la validación contra el banco actual. La importación, además, requiere el formato de intercambio admitido. | La aplicación abre la composición en la mesa. Si difiere de la activa, conserva primero la anterior cuando contiene trabajo y aún no existe una copia idéntica. |
 
-El criterio actual mira piezas, habilidades, notas, objetivo y nombre distinto del inicial. Cambiar únicamente día, nivel, héroe, capacidad o temperaturas no activa esa conservación. Si el archivo no puede guardar la copia previa, la sustitución se detiene.
+El criterio mira piezas, habilidades, notas, objetivo, temperaturas y diferencias respecto a los valores iniciales de nombre, héroe, día, nivel y capacidad. Si el archivo no puede guardar la copia previa o falla la escritura de la nueva partida, la sustitución se detiene.
 
 Implementación en [mesa.js](../../app/mesa.js) y [inicio.js](../../app/inicio.js).

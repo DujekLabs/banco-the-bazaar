@@ -54,6 +54,8 @@ const actions={
  useBuild(){if(previewRun)replaceCurrent(previewRun);},
  chooseGoal(){previewId=null;go("builds");},
  goalFromBuild(){if(previewRun)setGoal(previewRun);},
+ newRun(){replaceCurrent({...emptyRun(),hero:run.hero});},
+ upgradePiece:upgradeSelected,
  editPiece(){const o=selectedPiece();if(o)openCard(o.id,{...selected});},
  applyPiece(){const ctx=detail.context;if(!ctx)return;editRun(p=>{const o=p[ctx.zone].find(x=>x.key===ctx.key);if(!o)return "Esta carta ya no está en la mesa.";o.tier=detail.tier;o.ench=detail.ench;});$("#ficha").close();},
  removePiece(){if(!selected)return;const {zone,key}=selected;selected=null;editRun(p=>{p[zone]=p[zone].filter(o=>o.key!==key);});},
@@ -83,12 +85,13 @@ document.addEventListener("click",e=>{
   return;
  }
  if("picker" in d){beginPicker(d.picker);return;}
+ if("locate" in d){selectMesaPiece(d.location,d.locate,true);return;}
  if("piece" in d){
   if(currentView()==="builds"){
    const o=previewRun?.[d.zone]?.find(o=>o.key===d.piece);
    if(o){openCard(o.id);detail.tier=o.tier;detail.ench=o.ench;drawDetail();}return;
   }
-  selected={key:d.piece,zone:d.zone};runEditor();return;
+  selectMesaPiece(d.zone,d.piece);return;
  }
  if("pos" in d&&currentView()==="mesa"){
   if(selected&&selected.zone!=="skills")movePiece(selected,"board",Number(d.pos));else beginPicker("board",Number(d.pos));return;

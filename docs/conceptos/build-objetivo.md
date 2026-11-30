@@ -8,7 +8,7 @@ El objetivo conserva nombre y una lista de variantes requeridas. Cada entrada co
 
 ## Acciones
 
-Fijar (composición) → objetivo o aviso si no contiene piezas. Comparar (objetivo, posesiones) → estado por requisito y número de coincidencias completas. Cambiar (referencia) → sustitución de los requisitos.
+Fijar (composición) → objetivo o aviso si no contiene piezas. Comparar (objetivo, posesiones) → estado por requisito y recuentos de completas, por mejorar y por conseguir, agrupados en cartas y habilidades. Localizar (requisito emparejado) → selección de la instancia en su zona. Cambiar (referencia) → sustitución de los requisitos.
 
 ## Prueba de comportamiento
 
@@ -20,7 +20,7 @@ El objetivo mide progreso como CAT-A26, aquí mediante piezas adquiridas. Cada c
 
 ## Casos y límites actuales
 
-El objetivo se copia al fijarlo y permanece en la misma partida aunque el jugador mueva su inventario o consulte otra referencia. Cargar otra partida carga su propio objetivo, si lo tiene. «Ajustar variante» indica posesión sin alcanzar la rareza o encantamiento requeridos. El recuento es derivado (CAT-S12).
+El objetivo se copia al fijarlo y permanece en la misma partida aunque el jugador mueva su inventario o consulte otra referencia. Cargar otra partida carga su propio objetivo, si lo tiene. «Mejorar» indica posesión sin alcanzar la rareza o encantamiento requeridos. Se muestran la variante buscada y la actual. El recuento es derivado (CAT-S12).
 
 ## Sincronizaciones
 
