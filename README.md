@@ -12,4 +12,6 @@ Abre `index.html` en el navegador. Las imágenes están en `banco/imagenes/` y l
 
 Con Python 3.10 o posterior, ejecuta `python tools/preparar_web.py` después de actualizar `banco/catalogo-es.json` y sus imágenes. Incluye el archivo generado `app/datos.js` en el mismo cambio. GitHub Pages sirve la raíz de la rama `main`.
 
+Al publicar cambios en JavaScript o CSS, actualiza el parámetro `v` de sus referencias en `index.html` para que los navegadores soliciten los archivos nuevos. El generador de HTML portátil admite esas referencias versionadas.
+
 The Bazaar y las ilustraciones de las cartas pertenecen a sus respectivos titulares. Proyecto de aficionados independiente.

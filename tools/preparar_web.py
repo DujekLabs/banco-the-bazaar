@@ -67,7 +67,7 @@ def portatil(datos, destino):
         carta["img"] = "data:image/webp;base64," + base64.b64encode(memoria.getvalue()).decode("ascii")
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     def inline_stylesheet(match):
-        path = ROOT / match[1]
+        path = ROOT / match[1].split("?", 1)[0]
         def inline_asset(asset):
             image = (path.parent / asset[1]).read_bytes()
             return "url(data:image/webp;base64," + base64.b64encode(image).decode("ascii") + ")"
@@ -78,7 +78,8 @@ def portatil(datos, destino):
     archivos = re.findall(r'<script defer src="([^"]+)"></script>', html)
     html = re.sub(r'<script defer src="[^"]+"></script>\n?', '', html)
     partes = []
-    for nombre in archivos:
+    for referencia in archivos:
+        nombre = referencia.split("?", 1)[0]
         js = script(datos) if nombre == "app/datos.js" else (ROOT / nombre).read_text(encoding="utf-8")
         partes.append("<script>" + js.replace("</script",r"<\/script") + "</script>")
     escribir(destino, html.replace("</body>", "\n".join(partes) + "\n</body>"))
