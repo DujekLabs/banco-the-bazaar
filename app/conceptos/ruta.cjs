@@ -6,7 +6,7 @@ const cards=new Map(referencias.map(c=>[c.id,c]));
 const routeKeys=new Map(Object.entries(routeGuide.items).map(([key,item])=>[item.id,key]));
 const routeCard=key=>cards.get(routeGuide.items[key]?.id);
 function validRouteSelection(route,hero){
- return route==null||(hero===routeGuide.hero&&route.id===routeGuide.id&&Object.hasOwn(routeGuide.branches,route.branch)&&
+ return route==null||(typeof route==="object"&&!Array.isArray(route)&&hero===routeGuide.hero&&route.id===routeGuide.id&&typeof route.branch==="string"&&Object.hasOwn(routeGuide.branches,route.branch)&&
   (route.variant==null||routeGuide.layouts.some(l=>l.id===route.variant&&!l.experimental)));
 }
 function routeOwned(p){return p.posesiones;}
@@ -135,7 +135,11 @@ const limiteOfertas=8;
 let seleccion=null,ofertas=[];
 const consultar=()=>clonar(seleccion);
 const consultarOfertas=()=>clonar(ofertas);
-function seleccionar({eleccion,hero}){if(!validRouteSelection(eleccion,hero))return fallo("ruta_incompatible","Esta ruta no es compatible.");seleccion=eleccion==null?null:congelar(clonar(eleccion));return exito({seleccion:consultar()});}
+function validar({eleccion,hero}){
+ if(!validRouteSelection(eleccion,hero))return fallo("ruta_incompatible","Esta ruta no es compatible.");
+ return exito({seleccion:eleccion==null?null:congelar({id:eleccion.id,branch:eleccion.branch,...(Object.hasOwn(eleccion,"variant")?{variant:eleccion.variant??null}:{})})});
+}
+function seleccionar({eleccion,hero}){const r=validar({eleccion,hero});if(!r.ok)return r;seleccion=r.seleccion;return exito({seleccion:consultar()});}
 function oferta({accion,id,key,tier,ench}){
  if(accion==="limpiar"){ofertas=[];return exito({ofertas:consultarOfertas()});}
  if(accion==="añadir"){
@@ -150,7 +154,7 @@ function oferta({accion,id,key,tier,ench}){
  }else return fallo("accion_desconocida","Acción de oferta no válida.");
  return exito({ofertas:consultarOfertas()});
 }
-return Object.freeze({limiteOfertas,guia:()=>routeGuide,consultar,consultarOfertas,seleccionar,oferta,validRouteSelection,ownsRouteCard,automaticRouteBranch,routeBranchName,routeHasShiny,routePlan,routeTargets,routeMatches,routePurchaseList,routeUpgradeList,routeFutureList,routeAlternative,rankedRouteOffers,intenciones});
+return Object.freeze({limiteOfertas,guia:()=>routeGuide,consultar,consultarOfertas,seleccionar,oferta,validar,validRouteSelection,ownsRouteCard,automaticRouteBranch,routeBranchName,routeHasShiny,routePlan,routeTargets,routeMatches,routePurchaseList,routeUpgradeList,routeFutureList,routeAlternative,rankedRouteOffers,intenciones});
 }
 module.exports={crearRuta};
 

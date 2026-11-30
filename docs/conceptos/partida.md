@@ -26,7 +26,7 @@ Día, nivel y capacidad se editan por separado. La capacidad admitida es de 1 a 
 
 ## Casos y límites actuales
 
-El formato de intercambio es `banco-mesa-1`. Si una pieza contiene un ID o rareza ya no admitido por el banco actual, falla la validación de la partida. Si solo son incompatibles la ruta o el objetivo, se descartan únicamente esas referencias y se avisa; las piezas válidas se conservan. Al arrancar se muestra una partida inicial si falla la validación del inventario. Un fallo de escritura rechaza la edición sin alterar el estado activo. Se conserva la exportación de una sola mesa; Tus datos permite exportar y borrar también el archivo completo (CAT-A09).
+El formato de intercambio es `banco-mesa-1`. Si una pieza contiene un ID o rareza ya no admitido por el banco actual, falla la validación de la partida. Si solo son incompatibles la ruta o el objetivo, se descartan únicamente esas referencias y se avisa; las piezas válidas se conservan. Al arrancar se muestra una partida inicial si falla la validación del inventario, pero se bloquea la escritura y se conserva el original hasta que Jorge decida recuperar únicamente los datos compatibles. La versión histórica es una cadena o desconocida (`null`); una versión de otro tipo se normaliza a desconocida con aviso de recuperación. Solo se aceptan los campos de instancia definidos (clave, ID, rareza, encantamiento y posición únicamente en mesa). Un fallo de escritura rechaza la edición sin alterar el estado activo. Se conserva la exportación de una sola mesa; Tus datos permite exportar y borrar también el archivo completo (CAT-A09).
 
 ## Sincronizaciones
 
