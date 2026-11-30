@@ -1,2 +1,15 @@
-# banco-the-bazaar
-Catálogo en castellano de The Bazaar y constructor de mesas para Stelle y Jules.
+# Banco de The Bazaar
+
+Catálogo en castellano de objetos y habilidades de Stelle, Jules y el fondo común. El constructor permite ordenar la mesa, guardar el baúl y seguir una build objetivo.
+
+[Abrir el catálogo en GitHub Pages](https://dujeklabs.github.io/banco-the-bazaar/)
+
+## Uso local
+
+Abre `index.html` en el navegador. Las imágenes están en `banco/imagenes/` y las partidas se guardan en el navegador. Usa **Exportar** e **Importar** en **Mi mesa** para trasladar una partida entre dispositivos.
+
+## Actualizar los datos de la web
+
+Con Python 3.10 o posterior, ejecuta `python tools/preparar_web.py` después de actualizar `banco/catalogo-es.json` y sus imágenes. Incluye el archivo generado `app/datos.js` en el mismo cambio. GitHub Pages sirve la raíz de la rama `main`.
+
+The Bazaar y las ilustraciones de las cartas pertenecen a sus respectivos titulares. Proyecto de aficionados independiente.
