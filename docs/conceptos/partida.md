@@ -6,7 +6,7 @@ Mantener la mesa que se está jugando y las piezas disponibles.
 
 La partida activa conserva su versión declarada, héroe, nombre, día, nivel y capacidad. Cada pieza dispone de una clave de instancia independiente del ID del banco, rareza, encantamiento y zona. En mesa lleva posición inicial. El baúl tiene orden. Las habilidades ocupan su propia zona. Las temperaturas anotadas pertenecen al hueco.
 
-Contrato de separación: Partida no guarda ni valida la selección de Ruta ni los requisitos del Build objetivo. Recibe de la composición un conjunto inmutable de datos necesarios para validar cartas (ID, tipo, tamaño y variantes). Consulta → proyección independiente. Preparar una acción nombrada (colocar, mover, editar, quitar, cambiar dato, comprar o reorganizar) → `{ok, partida}` o `{ok:false, codigo, mensaje}` sin escribir. Aplicar una partida validada → estado propio, después de que la sincronización haya confirmado su persistencia. Una propuesta de Ruta contiene intenciones de colocación por clave y posición, no una mesa real que Ruta pueda aplicar.
+Contrato de separación: Partida no guarda ni valida la selección de Ruta ni los requisitos del Build objetivo. Recibe de la composición la lista de héroes del Banco y un conjunto inmutable de datos necesarios para validar cartas (ID, tipo, tamaño y variantes). Consulta → proyección independiente. Preparar una acción nombrada (colocar, mover, editar, quitar, cambiar dato, comprar o reorganizar) → `{ok, partida}` o `{ok:false, codigo, mensaje}` sin escribir. Aplicar una partida validada → estado propio, después de que la sincronización haya confirmado su persistencia. Una propuesta de Ruta contiene intenciones de colocación por clave y posición, no una mesa real que Ruta pueda aplicar.
 
 ## Acciones
 

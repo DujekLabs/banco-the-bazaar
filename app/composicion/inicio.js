@@ -79,6 +79,14 @@ function updateRunField(el,capturado=el.value,badInput=Boolean(el.validity?.badI
 }
 const actions={
  clear(){prepararSelector(picking);catalog();},
+ showCores(){
+  if(!permiteAtajoNucleos())return;
+  const cambios={hero:"Dooley",shared:false,kind:"Objeto",pool:"all",tag:"Core",tier:"",size:"",q:"",effect:"",page:1,skillPage:1};
+  cambiarFiltros(cambios);
+  for(const key of ["pool","tag","tier","size","effect"]) $(`[data-filter="${key}"]`).value=cambios[key];
+  $('[data-filter="shared"]').checked=false;$("#buscar").value="";
+  updateResults();
+ },
  filterToggle(){mobileFilters=!mobileFilters;$("#filters").classList.toggle("opened",mobileFilters);$(".filter-toggle").setAttribute("aria-expanded",mobileFilters);},
  close:cerrarDialogo,
  allBuilds(){previewId=null;buildsView();},
@@ -189,7 +197,7 @@ document.addEventListener("keydown",e=>{
 $("#ficha").addEventListener("click",e=>{if(e.target===$("#ficha")){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)cerrarDialogo();}});
 $("#ficha").addEventListener("close",()=>{if(!$("#ficha").open)cerrarDialogo();});
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
-$("#version").textContent="Datos del juego · "+new Intl.DateTimeFormat("es-ES",{dateStyle:"long",timeZone:"UTC"}).format(new Date(data.fecha+"T00:00:00Z"));
+$("#version").textContent=`Datos del juego · ${new Intl.DateTimeFormat("es-ES",{dateStyle:"long",timeZone:"UTC"}).format(new Date(data.fecha+"T00:00:00Z"))} · ${data.cartas.length} fichas · Web ${$("#version").dataset?.build||"local"}`;
 window.addEventListener("hashchange",renderView);
 window.addEventListener("storage",event=>{if(sistema.esClaveGuardada(event.key)){sistema.comprobarGuardado();renderEstadoGuardado();}});
 renderView();if(!inicial.ok)notice(inicial.mensaje);else if(inicial.avisos.length)notice(inicial.avisos.join(" "));

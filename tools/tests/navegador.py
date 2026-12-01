@@ -190,6 +190,43 @@ def texture_checks(page, captures):
     print("Proyección comprobada por píxeles: 1x, 2x y 3x sin franjas oscuras")
 
 
+def dooley_checks(page, captures):
+    """El filtro clasifica por aparición y la ficha conserva su propia variante."""
+    page.get_by_role("radio", name="Dooley", exact=True).check()
+    shared = page.get_by_role("checkbox", name="Incluir comunes", exact=True)
+    shared.uncheck()
+    tier = page.get_by_role("combobox", name="Rareza de aparición", exact=True)
+    tier.select_option("Plata")
+    query = page.get_by_role("searchbox", name="Buscar por nombre, etiqueta o efecto")
+    query.fill("Harmadillo")
+    expect(page.get_by_role("button", name=re.compile(r"^Ver Arma Dillo,"))).to_have_count(0)
+    card = search_card(page, "Duct Tape", "Cinta Adhesiva")
+    expect(card).to_have_accessible_name(re.compile(r"Plata$"))
+    dialog = open_card(page, card)
+    dialog.get_by_role("button", name="Oro", exact=True).click()
+    expect(dialog.get_by_role("button", name="Oro", exact=True)).to_have_attribute("aria-pressed", "true")
+    page.keyboard.press("Escape")
+    expect(card).to_have_accessible_name(re.compile(r"Plata$"))
+    shortcut = page.get_by_role("button", name="Ver núcleos de Dooley", exact=True)
+    shortcut.focus()
+    shortcut.press("Enter")
+    expect(shortcut).to_be_focused()
+    expect(page.locator(".cards-grid .card")).to_have_count(11)
+    expect(page.get_by_role("button", name=re.compile(r"^Ver Núcleo Blindado,.*Plata$"))).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile(r"^Ver Núcleo Blindado,.*arte pendiente, Plata$"))).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile(r"^Ver Núcleo del Olvido,.*Legendaria$"))).to_be_visible()
+    check_art(page)
+    check_overflow(page)
+    page.screenshot(path=captures / "dooley-nucleos.png", animations="disabled")
+    navigate(page, "Mi mesa")
+    page.get_by_role("combobox", name="Héroe", exact=True).select_option("Dooley")
+    page.locator('[data-picker="skills"]').click()
+    expect(page.get_by_text("Elige una habilidad", exact=True)).to_be_visible()
+    expect(page.locator('[data-act="showCores"]')).not_to_be_visible()
+    expect(page.locator('.catalog-kinds [data-kind="Habilidad"]')).to_have_attribute("aria-pressed", "true")
+    print("Dooley: filtro por aparición, ficha de variante y once cartas con etiqueta Núcleo comprobados")
+
+
 def visible_label(control):
     return control.evaluate("""el => {
       const labels = [...(el.labels || []), ...(el.getAttribute('aria-labelledby') || '').split(/\\s+/)
@@ -418,6 +455,7 @@ def browser_scenario(page, origin, width, captures, name):
     if name == "escritorio":
         navigate(page, "Catálogo")
         texture_checks(page, captures)
+        dooley_checks(page, captures)
     print(f"Recorrido Chromium completado: {name}, {width}px")
 
 

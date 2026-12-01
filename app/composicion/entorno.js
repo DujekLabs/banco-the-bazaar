@@ -12,12 +12,12 @@ const ganadoras=require("../conceptos/ganadoras.cjs");
 const tusDatos=require("../conceptos/tus-datos.cjs");
 const {crearSistema}=require("../sincronizaciones/sistema.cjs");
 const {norm,porPosicion}=require("../comunes/base.cjs");
-const tagNames={Weapon:"Arma",Tool:"Herramienta",Food:"Comida",Tech:"Tecnología",Vehicle:"Vehículo",Relic:"Reliquia",Apparel:"Vestimenta",Loot:"Botín",Drone:"Dron",Property:"Propiedad",Friend:"Amigo",Toy:"Juguete",Aquatic:"Acuático",Dragon:"Dragón",Instrument:"Instrumento",Ray:"Rayo",Trap:"Trampa",Merchant:"Comerciante",Potion:"Poción",Reagent:"Reactivo"};
+const tagNames={Weapon:"Arma",Tool:"Herramienta",Food:"Comida",Tech:"Tecnología",Vehicle:"Vehículo",Relic:"Reliquia",Apparel:"Vestimenta",Loot:"Botín",Drone:"Dron",Property:"Propiedad",Friend:"Amigo",Toy:"Juguete",Aquatic:"Acuático",Dragon:"Dragón",Instrument:"Instrumento",Ray:"Rayo",Trap:"Trampa",Merchant:"Comerciante",Potion:"Poción",Reagent:"Reactivo",Core:"Núcleo",Dinosaur:"Dinosaurio"};
 const banco=crearBanco(require("../datos.js"));
 const data=banco.consultar(),cards=new Map(data.cartas.map(c=>[c.id,c])),byEnglish=new Map(data.cartas.map(c=>[c.en,c]));
-const tierNames=banco.rarezas,referencias=banco.referencias();
+const tierNames=banco.rarezas,referencias=banco.referencias(),heroesDisponibles=data.heroes;
 const validarVariante=banco.validarVariante;
-const partida=crearPartida({referencias,version:data.version,rarezas:tierNames,validarVariante}),ruta=crearRuta({referencias,version:data.version,rarezas:tierNames,validarVariante}),objetivo=crearObjetivo({rarezas:tierNames,validarVariante}),archivo=crearArchivo(),ficha=crearFicha({validarVariante});
+const partida=crearPartida({referencias,version:data.version,rarezas:tierNames,validarVariante,heroes:heroesDisponibles}),ruta=crearRuta({referencias,version:data.version,rarezas:tierNames,validarVariante}),objetivo=crearObjetivo({rarezas:tierNames,validarVariante}),archivo=crearArchivo(),ficha=crearFicha({validarVariante});
 const consulta=crearConsulta({cartas:data.cartas,etiquetas:tagNames,nombreGrupo:groups});
 const lectura=crearLectura({fichas:data.cartas.map(({id,size,tags,tiers,ench})=>({id,size,tags,tiers,ench}))});
 // Acceder de forma perezosa: el navegador puede lanzar una excepción incluso al leer localStorage.
@@ -51,7 +51,7 @@ function icon(name){return `<svg class="ico" aria-hidden="true" viewBox="0 0 24 
 function art(c,cls="",lazy=true){return `<img class="${cls}" data-art="${c.id}" alt="" ${lazy?'loading="lazy"':''} decoding="async">`;}
 function paintArt(container){container.querySelectorAll("img[data-art]:not([src])").forEach(img=>{img.src=cards.get(img.dataset.art).img;});}
 function options(list,selected){return list.map(entry=>{const [v,label]=Array.isArray(entry)?entry:[entry,entry];return `<option value="${esc(v)}" ${selected===v?"selected":""}>${esc(label)}</option>`;}).join("");}
-function groups(c){if(c.heroes.includes("Common"))return "Común"; const h=c.heroes.filter(x=>["Stelle","Jules"].includes(x));return h.join(" · ");}
+function groups(c){if(c.heroes.includes("Common"))return "Común"; const h=c.heroes.filter(x=>heroesDisponibles.includes(x));return h.join(" · ");}
 function preset(def){
  const p={...emptyRun(),name:def.name,hero:def.hero,day:def.day??null,level:def.level,capacity:10,sockets:{...def.sockets},notes:def.notes};
  let start=0;

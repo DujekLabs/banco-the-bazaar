@@ -1,6 +1,6 @@
 # Banco de The Bazaar
 
-Catálogo en castellano de objetos y habilidades de Stelle, Jules y el fondo común. El constructor permite ordenar la mesa, guardar el baúl y seguir una build objetivo.
+Catálogo en castellano de objetos y habilidades de Stelle, Jules, Dooley y el fondo común. El constructor permite ordenar la mesa, guardar el baúl y seguir una build objetivo. El filtro **Rareza de aparición** selecciona el nivel inicial, no las posibles mejoras.
 
 [Abrir el catálogo en GitHub Pages](https://dujeklabs.github.io/banco-the-bazaar/)
 
@@ -10,7 +10,9 @@ Abre `index.html` en el navegador. Las imágenes están en `banco/imagenes/` y l
 
 ## Actualizar los datos de la web
 
-Con Python 3.10 o posterior, ejecuta `python tools/preparar_web.py` después de actualizar `banco/catalogo-es.json` y sus imágenes. Incluye los archivos generados `app/datos.js`, `app/aplicacion.js` e `index.html` en el mismo cambio. GitHub Pages sirve la raíz de la rama `main`.
+Con Python 3.10 o posterior, ejecuta `python tools/preparar_web.py` después de actualizar las colecciones del Banco declaradas en `banco/colecciones.json` y sus imágenes. Incluye los archivos generados `app/datos.js`, `app/aplicacion.js` e `index.html` en el mismo cambio. GitHub Pages sirve la raíz de la rama `main`.
+
+El importador editorial `python tools/incorporar_dooley.py --cache <ruta a prod/cache>` lee datos de juego de la caché instalada y verifica las huellas del lote antes de incorporar IDs nuevos. No copia paquetes de arte ni los documentos privados. Las fichas sin ilustración autorizada disponen de un marcador explícito. `preparar_web.py` deriva también `banco/descripciones-local-es.csv` desde las colecciones canónicas, sin duplicar IDs; este CSV consolidado es una exportación local ignorada y no se publica. El CSV histórico `banco/descripciones-es.csv` del repositorio se mantiene sin actualizar en esta versión y no es una fuente canónica.
 
 Después de modificar JavaScript o CSS, ejecuta `python tools/ensamblar_web.py`: reúne los módulos sin mezclar sus ámbitos, genera `app/aplicacion.js` y actualiza la versión de las referencias. Para regenerar el HTML autónomo con imágenes integradas, instala su dependencia Python con `python -m pip install -r tools/requirements-portatil.txt` desde PyPI y ejecuta `python tools/preparar_web.py --portatil Banco-The-Bazaar.html`.
 
@@ -54,7 +56,7 @@ En Linux, si faltan las bibliotecas de Chromium, el instalador oficial admite `p
 
 ## Candidata verificada (CI)
 
-El workflow `Candidata web` (`.github/workflows/release-check.yml`) valida el checkout de cada PR y admite ejecución manual. No publica. Genera el portátil y la web con finales de línea LF (`.gitattributes` y generadores), exige que los tres ficheros versionados generados coincidan con el checkout, ejecuta todas las pruebas Node con cobertura (rechaza cualquier prueba omitida) y después las de Chromium. Si completa todos los pasos, guarda los archivos exactos de la web en `pages/`, el portátil aparte, `commit.txt` y `huellas.sha256` en un artefacto de CI. Conserva también la salida TAP y las capturas para revisar los resultados, incluido un fallo. El check `biblias / manual` es independiente y obligatorio para la revisión.
+El workflow `Candidata web` (`.github/workflows/release-check.yml`) valida el checkout de cada PR y admite ejecución manual. No publica. Genera el portátil y la web con finales de línea LF (`.gitattributes` y generadores), exige que los tres ficheros versionados generados (índice, datos, aplicación) coincidan con el checkout, ejecuta todas las pruebas Node con cobertura (rechaza cualquier prueba omitida) y después las de Chromium. Si completa todos los pasos, guarda los archivos exactos de la web en `pages/`, el portátil aparte, `commit.txt` y `huellas.sha256` en un artefacto de CI. Conserva también la salida TAP y las capturas para revisar los resultados, incluido un fallo. El check `biblias / manual` es independiente y obligatorio para la revisión.
 
 Antes de publicar, comprobar que el commit y las huellas de la candidata se corresponden con la versión que se va a poner en Pages. No dar por verificada una versión diferente del árbol probado. Si se fusiona de otra forma o se altera el resultado, volver a generar y pasar los checks del checkout resultante. La publicación y su reversión requieren autorización; registrar el commit anterior de producción y volver a ese árbol mediante un cambio Git revisado si es necesario revertir (no sobrescribir el historial ni los datos del navegador).
 

@@ -406,11 +406,60 @@ test("las cuatro referencias del índice identifican exactamente el bundle y los
  const version=huella(Buffer.concat([leerBytes("app/aplicacion.js"),...hojas.map(leerBytes)])).slice(0,8);
  assert.deepEqual([...new Set(recursos.map(r=>r[2]))],[version]);
 });
-test("las imágenes del banco corresponden a su huella de extracción",()=>{
- const banco=JSON.parse(leerTexto("banco/catalogo-es.json"));
- for(const {imagen,fuente_arte} of banco.cartas){
+const colecciones=()=>JSON.parse(leerTexto("banco/colecciones.json")).colecciones;
+const fichasFuente=()=>colecciones().flatMap(c=>JSON.parse(leerTexto("banco/"+c.archivo)).cartas);
+test("las imágenes del banco corresponden a su huella declarada",()=>{
+ for(const {imagen,fuente_arte} of fichasFuente()){
   assert.equal(huella(leerBytes("banco/"+imagen)),fuente_arte.sha256_webp,imagen);
  }
+});
+test("el banco incorpora todos los IDs jugables de Dooley del lote, sin fichas internas",()=>{
+ const fichas=fichasFuente(),robot=fichas.filter(c=>c.heroes.includes("Dooley")&&!c.heroes.includes("Common"));
+ assert.deepEqual(colecciones().flatMap(c=>c.heroes),["Stelle","Jules","Dooley"]);
+ assert.equal(new Set(fichas.map(c=>c.id)).size,fichas.length);
+ assert.equal(fichas.length,1012);
+ assert.equal(robot.filter(c=>c.tipo==="Objeto").length,203);
+ assert.equal(robot.filter(c=>c.tipo==="Habilidad").length,143);
+ assert.equal(robot.filter(c=>c.arte_pendiente).length,188);
+ assert.ok(robot.every(c=>["Always","GuidOnly"].includes(c.aparicion)&&Object.hasOwn(c.rareza,c.rareza_inicial)));
+ const nucleos=robot.filter(c=>c.tipo==="Objeto"&&c.etiquetas.includes("Core")&&c.aparicion==="GuidOnly");
+ assert.equal(nucleos.length,9);
+ assert.equal(nucleos.filter(c=>c.rareza_inicial==="Plata"&&c.huecos===2).length,8);
+ assert.equal(nucleos.find(c=>c.nombre==="Núcleo del Olvido").rareza_inicial,"Legendaria");
+});
+test("rareza de aparición no incluye cartas que solo alcanzan ese nivel al mejorar",()=>{
+ const ejecutar=app("catalogo");
+ const salida=ejecutar(`(()=>{
+   cambiarFiltros({hero:'Dooley',shared:false,pool:'all'});
+   return tierNames.map(tier=>{
+     cambiarFiltros({tier});const results=matchingCards([]);
+     return [tier,results.every(c=>c.base===tier),results.map(c=>c.en)];
+   });
+ })()`);
+ for(const [tier,exactas] of salida)assert.ok(exactas,tier);
+ const grupos=Object.fromEntries(salida.map(([tier,_,items])=>[tier,items]));
+ assert.ok(grupos.Bronce.includes("Harmadillo"));assert.ok(!grupos.Plata.includes("Harmadillo"));
+ assert.ok(grupos.Plata.includes("Duct Tape"));assert.ok(!grupos.Oro.includes("Duct Tape"));
+ assert.ok(grupos.Oro.includes("Railgun"));
+});
+test("un filtro de aparición no cambia una variante y Dooley se registra y recupera en Partida",()=>{
+ const ejecutar=app("mesa");
+ const salida=ejecutar(`(()=>{
+   const c=byEnglish.get('Harmadillo'); cambiarFiltros({tier:'Oro'});
+   const base=sistema.resolverVariante({origen:{id:c.id}}).variante.tier;
+   const h=editarPartida('dato',{campo:'hero',valor:'Dooley'},false);
+   const a=editarPartida('añadir',{id:c.id,zona:'board'},false);
+   const r=editarPartida('subir',{zone:'board',key:a.adquirida.key},false);
+   return [base,Boolean(h),Boolean(r),run.hero,run.board[0].tier,validateRun(run),cards.get(c.id).base];
+ })()`);
+ assert.deepEqual(Array.from(salida),["Bronce",true,true,"Dooley","Plata",true,"Bronce"]);
+});
+test("las cifras de Dooley heredan atributos, expresan su unidad y redondean los modificadores indicados",()=>{
+ const ejecutar=app();const salida=ejecutar(`(()=>{
+   const detector=byEnglish.get('Weakpoint Detector'),blindado=byEnglish.get('Armored Core'),rex=byEnglish.get('Rex Spex'),tape=byEnglish.get('Duct Tape'),tesla=byEnglish.get('Tesla Coil'),linea=byEnglish.get('Assembly Line');
+   return [detector.tiers.Bronce.efectos[0][1],Object.values(detector.ench.Toxic).flat(),blindado.tiers.Plata.efectos[1][1],rex.tiers.Oro.efectos.at(-1)[1],tape.tiers.Diamante.segundos,tesla.tiers.Bronce.efectos.at(-1)[1],linea.ench.Icy.Plata[0]];
+ })()`);
+ assert.deepEqual(JSON.parse(JSON.stringify(salida)),["Tus ítems ganan 8 de daño",["Tus ítems ganan 2 de veneno","Tus ítems ganan 3 de veneno","Tus ítems ganan 5 de veneno","Tus ítems ganan 6 de veneno"],"Esto y los ítems de Escudo a la derecha ganan 15 de escudo","Cuando usas otro Amigo, Dinosaurio o Reliquia, esto gana 100 de daño.",6,"Cuando usas un Tech adyacente → carga esto 2 segundos","Al inicio de cada día → un ítem gana permanentemente 0,1 s de duración de Congelación"]);
 });
 test("el HTML autónomo arranca sus cuatro vistas con imágenes incrustadas",()=>{
  assert.ok(fs.existsSync(path.join(raiz,"Banco-The-Bazaar.html")),"Genera antes el HTML autónomo: python tools/preparar_web.py --portatil Banco-The-Bazaar.html");
@@ -1070,7 +1119,7 @@ test("E-03: el bundle consulta y cierra ficha desde los manejadores reales de in
 test("E-03: subir rareza conserva encantamiento y salta una variante no disponible",()=>{
  const r=app();const res=r(`(()=>{
  const carta={id:'carta',es:'Carta',size:1,tipo:'Objeto',tags:[],base:'Bronce',tiers:{Bronce:{},Plata:{},Oro:{}},ench:{Shiny:{Bronce:[],Oro:[]}}};
- const b=crearBanco({cartas:[carta],version:'lote'}),p=crearPartida({referencias:b.referencias(),version:'lote',rarezas:b.rarezas,validarVariante:b.validarVariante});
+ const b=crearBanco({cartas:[carta],version:'lote'}),p=crearPartida({referencias:b.referencias(),version:'lote',rarezas:b.rarezas,validarVariante:b.validarVariante,heroes:["Stelle"]});
  const pieza={id:'carta',tier:'Bronce',ench:'Shiny'};
  return [b.validarVariante(null),b.validarVariante({...pieza,tier:'Plata'}),p.siguienteRareza({pieza}),p.siguienteRareza({pieza:{...pieza,ench:''}})];
  })()`);

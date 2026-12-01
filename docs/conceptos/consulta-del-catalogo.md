@@ -4,7 +4,7 @@ Encontrar cartas por héroe, texto, tipo o mecánica.
 
 ## Estado
 
-La consulta conserva texto, héroe, inclusión de comunes, tipo, tamaño, rareza disponible, etiqueta, efecto, disponibilidad, orden y página. Al recargar, muestra las cartas (objetos) por defecto. Resultados, recuentos e índices son derivados de los IDs del banco.
+La consulta conserva texto, héroe, inclusión de comunes, tipo, tamaño, rareza de aparición, etiqueta, efecto, disponibilidad, orden y página. Al recargar, muestra las cartas (objetos) por defecto. Resultados, recuentos e índices son derivados de los IDs del banco.
 
 ## Acciones
 
@@ -18,7 +18,7 @@ En el banco del 30 de noviembre, al seleccionar Stelle y Cartas con disponibilid
 
 ## Alcance
 
-La búsqueda tolera tildes, nombres ES/EN, etiquetas y palabras del efecto. «Rareza disponible» incluye cualquier carta con esa variante. «Comunes» se refiere al fondo compartido, independiente de las rarezas Bronce, Plata, Oro, Diamante y Legendaria. Los tamaños se aplican a los objetos de mesa. Al elegir solo habilidades se limpia ese filtro y se oculta el control; el orden por tamaño se vuelve al orden destacado.
+La búsqueda tolera tildes, nombres ES/EN, etiquetas y palabras del efecto. «Rareza de aparición» selecciona exclusivamente la rareza inicial del Banco. Una carta que empieza en Bronce no aparece en Plata ni Oro aunque admita esas mejoras. El filtro afecta por igual a objetos y habilidades, y no modifica las variantes de ninguna ficha. La selección de Dooley ofrece acceso directo a las once cartas Núcleo, normales y especiales; se distingue la disponibilidad normal de la especial. «Comunes» se refiere al fondo compartido, independiente de las rarezas Bronce, Plata, Oro, Diamante y Legendaria. Los tamaños se aplican a los objetos de mesa. Al elegir solo habilidades se limpia ese filtro y se oculta el control; el orden por tamaño se vuelve al orden destacado.
 
 ## Casos y límites actuales
 

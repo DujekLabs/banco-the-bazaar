@@ -154,7 +154,7 @@ function crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,fic
   }else if(indiceObjetivo!==undefined){
    variante=(mesa??consultar()).goal?.pieces?.[indiceObjetivo];if(!variante)return fallo("objetivo_incompatible","La pieza objetivo ya no está disponible.");
   }
-  const donde=banco.resolverVariante({id:variante?.id??id,preferida:consulta.consultar().tier,variante});
+  const donde=banco.resolverVariante({id:variante?.id??id,variante});
   return donde.ok?exito({variante:donde.variante,contexto:contexto??null,soloConsulta}):donde;
  }
  function abrirFicha({origen,mesa}){return flujo("abrir ficha",paso=>reaccion({

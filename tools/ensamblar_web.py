@@ -38,6 +38,7 @@ def actualizar_aplicacion():
     html=p.read_text(encoding="utf-8-sig")
     html=re.sub(r'<script defer src="app/[^"]+"></script>\n?', "", html)
     html=re.sub(r'(href="app/[^"?]+)\?v=[^"]+',rf'\g<1>?v={v}',html)
+    html=re.sub(r'id="version"(?: data-build="[a-f0-9]{8}")?',f'id="version" data-build="{v}"',html)
     html=html.replace("</head>",f'<script defer src="app/aplicacion.js?v={v}"></script>\n</head>')
     p.write_text(html,encoding="utf-8",newline="\n")
     return v
