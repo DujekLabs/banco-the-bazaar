@@ -15,7 +15,7 @@
 
 | Concepto | Módulo dueño | Almacén o cálculo |
 |---|---|---|
-| Banco de cartas | [banco.cjs](../../app/conceptos/banco.cjs), [datos.js](../../app/datos.js) | Lote inmutable de [catalogo-es.json](../../banco/catalogo-es.json), arte por ID. |
+| Banco de cartas | [banco.cjs](../../app/conceptos/banco.cjs), [datos.js](../../app/datos.js) | Lote inmutable de [colecciones.json](../../banco/colecciones.json), con un único registro por ID entre sus colecciones; arte por ID. |
 | Consulta del catálogo | [consulta.cjs](../../app/conceptos/consulta.cjs) | Filtros temporales propios; índice, resultados y orden derivados. |
 | Ficha de carta | [ficha.cjs](../../app/conceptos/ficha.cjs) | Selección temporal de variante y contexto. |
 | Partida | [partida.cjs](../../app/conceptos/partida.cjs) | Estado de inventario independiente. Guardado compatible con la clave local `banco-the-bazaar-v1-mesa`. |

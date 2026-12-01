@@ -14,7 +14,7 @@ function matchingCards({q,disponibles}){
   (!filters.hero||c.heroes.includes(filters.hero)||(filters.shared&&filters.hero!=="Common"&&c.heroes.includes("Common")))&&
   (!filters.size||c.tipo==="Habilidad"||c.size===Number(filters.size))&&
   (!disponibles||!filters.fitsOnly||c.tipo==="Habilidad"||disponibles.has(c.id))&&
-  (!filters.tier||Object.hasOwn(c.tiers,filters.tier))&&(!filters.tag||c.tags.includes(filters.tag))&&
+  (!filters.tier||c.base===filters.tier)&&(!filters.tag||c.tags.includes(filters.tag))&&
   (!filters.effect||fx.includes(filters.effect))&&q.every(s=>terms.includes(s))).map(v=>v.c);
 }
 // Consulta independiente: no cambia el filtro ni la página del catálogo principal.

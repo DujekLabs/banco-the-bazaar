@@ -5,7 +5,7 @@ function rarityFor(c) {
 }
 
 function nativeArt(c,tier,lazy=true) {
-  return `<span class="native-art size-${c.size} ${norm(tier)}">${art(c,"",lazy)}</span>`;
+  return `<span class="native-art size-${c.size} ${norm(tier)}">${art(c,"",lazy)}${c.artePendiente?`<span class="art-placeholder" aria-hidden="true">${c.size===0?"?":esc(c.es)}</span>`:""}</span>`;
 }
 
 function thumbArt(c,tier=c.base){return `<span class="card-thumb">${nativeArt(c,tier)}</span>`;}
@@ -13,12 +13,12 @@ function thumbArt(c,tier=c.base){return `<span class="card-thumb">${nativeArt(c,
 function catalogCard(c,featuredCount=0) {
   const tier=rarityFor(c);
   const fit=picking==="board"&&c.tipo==="Objeto"?boardAddPosition(c.id)>=0:null;
-  return `<button class="card size-${c.size}" data-card="${c.id}" aria-label="Ver ${esc(c.es)}, ${esc(groups(c))}, ${tier}">
+  return `<button class="card size-${c.size}" data-card="${c.id}" aria-label="Ver ${esc(c.es)}, ${esc(groups(c))}, ${c.artePendiente?"arte pendiente, ":""}${tier}">
     <span class="art-stage">${nativeArt(c,tier)}</span>
     <span class="card-copy"><strong>${esc(c.es)}</strong><span class="card-badges">
     <span class="origin ${c.heroes.includes("Common")?"shared":""}">${esc(groups(c))}</span>
     <span>${cardSize(c)}</span><span class="rarity ${norm(tier)}"><i></i>${tier}</span>
-    ${c.especial?'<span>Especial</span>':""}
+    ${c.especial?'<span>Especial</span>':""}${c.artePendiente?'<span class="art-pending">Arte pendiente</span>':""}
     ${fit!==null?`<span class="fit-badge ${fit?"fits":"does-not-fit"}">${icon(fit?"check":"board")} ${fit?"Cabe":"No cabe"}</span>`:""}
     ${featuredCount?`<span class="featured-count">${icon("trophy")} ${featuredCount} ${featuredCount===1?"build ganadora":"builds ganadoras"}</span>`:""}</span></span></button>`;
 }
@@ -41,7 +41,7 @@ function gamePanel(c,tier,enchantment="",inDialog=false) {
   const level=c.tiers[tier],ench=c.ench[enchantment]?.[tier]||[];
   const seconds=level.segundos;
   const clock=seconds==null?"":`<span class="game-clock" aria-label="Enfriamiento ${seconds} segundos"><b>${seconds.toLocaleString("es-ES",{minimumFractionDigits:1,maximumFractionDigits:2})}</b><small>SEG</small></span>`;
-  const hero=c.heroes.includes("Common")?"":c.heroes.find(h=>h==="Stelle"||h==="Jules");
+  const hero=c.heroes.includes("Common")?"":c.heroes.find(h=>heroesDisponibles.includes(h));
   const tags=[cardSize(c),...c.tags.map(k=>tagNames[k]||k)];
   const lines=level.efectos.map(([type,txt],i)=>{
     const firstActive=type==="Active"&&!level.efectos.slice(0,i).some(([k])=>k==="Active");
@@ -49,7 +49,7 @@ function gamePanel(c,tier,enchantment="",inDialog=false) {
   }).join("");
   return `<div class="game-panel ${norm(tier)}">
     <div class="game-tags">${tags.map(t=>`<span>${esc(t)}</span>`).join("")}</div>
-    <div class="game-name"><${inDialog?"h2 id=\"ficha-titulo\"":"strong"}>${esc(c.es)}</${inDialog?"h2":"strong"}>${hero?`<i class="sigil ${hero.toLowerCase()}" role="img" aria-label="${hero}"></i>`:""}</div>
+    <div class="game-name"><${inDialog?"h2 id=\"ficha-titulo\"":"strong"}>${esc(c.es)}</${inDialog?"h2":"strong"}>${hero?`<i class="sigil ${hero.toLowerCase()}" role="img" aria-label="${hero}">${hero==="Dooley"?"D":""}</i>`:""}</div>
     ${lines?`<ul class="effect-list game-lines">${lines}</ul>`:""}
     ${ench.length?`<div class="game-enchant"><b>${esc(enchantNames[enchantment]||enchantment)}</b><ul class="ench-list">${ench.map(t=>`<li>${effectText(t)}</li>`).join("")}</ul></div>`:""}
     </div>`;
@@ -152,6 +152,6 @@ function detailActions(c){
 }
 function drawDetail(){
  const c=cards.get(detail.id);
- $("#ficha-body").innerHTML=`<button class="dialog-x icon-btn" data-act="close" aria-label="Cerrar ficha">${icon("close")}</button><div class="detail-top"><div class="detail-img size-${c.size}">${nativeArt(c,detail.tier,false)}</div><div><div class="eyebrow">${esc(groups(c))} · ${esc(c.tipo)}</div><p class="en-name" lang="en">${esc(c.en)}</p><p class="detail-size">${c.size?`${c.size} ${c.size===1?"hueco":"huecos"} de mesa`:"Habilidad"}</p></div></div><div class="detail-body">${c.especial?'<p class="special-note">Carta especial. La vía de obtención está por confirmar.</p>':""}<div class="tier-tabs" aria-label="Rareza">${Object.keys(c.tiers).map(n=>`<button class="tier ${norm(n)}" data-tier="${n}" aria-pressed="${n===detail.tier}">${esc(n)}</button>`).join("")}</div>${gamePanel(c,detail.tier,detail.ench,true)}${c.nota?`<p>${esc(c.nota)}</p>`:""}${Object.keys(c.ench).length?`<label class="field">${sectionLabel("Encantamiento")}<select id="detalle-enc">${options([["","Sin encantamiento"],...Object.keys(c.ench).map(k=>[k,enchantNames[k]||k])],detail.ench)}</select></label>`:""}<details class="comparison"><summary>Comparar rarezas</summary>${Object.entries(c.tiers).map(([n,v])=>`<div><b class="rarity ${norm(n)}"><i></i>${n}</b><span>${v.segundos!=null?esc(String(v.segundos).replace(".",","))+" s · ":""}${v.efectos.map(e=>esc(e[1])).concat((c.ench[detail.ench]?.[n]||[]).map(esc)).join("<br>")}</span></div>`).join("")}</details></div><div class="detail-actions"><p class="dialog-status" role="status"></p>${detailActions(c)}</div>`;
+ $("#ficha-body").innerHTML=`<button class="dialog-x icon-btn" data-act="close" aria-label="Cerrar ficha">${icon("close")}</button><div class="detail-top"><div class="detail-img size-${c.size}">${nativeArt(c,detail.tier,false)}</div><div><div class="eyebrow">${esc(groups(c))} · ${esc(c.tipo)}</div><p class="en-name" lang="en">${esc(c.en)}</p><p class="detail-size">${c.size?`${c.size} ${c.size===1?"hueco":"huecos"} de mesa`:"Habilidad"}</p></div></div><div class="detail-body">${c.especial?'<p class="special-note">Carta especial. No se presupone que aparezca en una tienda normal.</p>':""}${c.artePendiente?'<p class="special-note">Datos mecánicos del cliente verificados; ilustración autorizada pendiente.</p>':""}<p class="detail-size">Rareza de aparición: ${esc(c.base)} · Consultar variante</p><div class="tier-tabs" aria-label="Rareza">${Object.keys(c.tiers).map(n=>`<button class="tier ${norm(n)}" data-tier="${n}" aria-pressed="${n===detail.tier}">${esc(n)}</button>`).join("")}</div>${gamePanel(c,detail.tier,detail.ench,true)}${c.nota?`<p>${esc(c.nota)}</p>`:""}${Object.keys(c.ench).length?`<label class="field">${sectionLabel("Encantamiento")}<select id="detalle-enc">${options([["","Sin encantamiento"],...Object.keys(c.ench).map(k=>[k,enchantNames[k]||k])],detail.ench)}</select></label>`:""}<details class="comparison"><summary>Comparar rarezas</summary>${Object.entries(c.tiers).map(([n,v])=>`<div><b class="rarity ${norm(n)}"><i></i>${n}</b><span>${v.segundos!=null?esc(String(v.segundos).replace(".",","))+" s · ":""}${v.efectos.map(e=>esc(e[1])).concat((c.ench[detail.ench]?.[n]||[]).map(esc)).join("<br>")}</span></div>`).join("")}</details></div><div class="detail-actions"><p class="dialog-status" role="status"></p>${detailActions(c)}</div>`;
  paintArt($("#ficha-body"));
 }

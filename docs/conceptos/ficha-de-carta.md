@@ -12,11 +12,11 @@ Consultar (carta, contexto) → panel de efectos. Elegir rareza o encantamiento 
 
 ## Prueba de comportamiento
 
-Al pasar el puntero sobre Arrocera filtrada por Plata se ve el reloj de 4,0 s y el efecto de 2 segundos. En el móvil, un toque abre el detalle. Cambiar a Oro cambia el marco y el efecto en pantalla.
+Al consultar Arrocera, cambiar a Plata dentro de la ficha muestra el reloj de 4,0 s y el efecto de 2 segundos. En el móvil, un toque abre el detalle. Cambiar a Oro cambia el marco y el efecto en pantalla.
 
 ## Alcance
 
-La referencia de la partida o del objetivo aporta su propia variante. En el catálogo se usa la rareza filtrada cuando existe o, en su defecto, la inicial. La vista rápida también se abre con foco de teclado y se descarta con Escape.
+La referencia de la partida o del objetivo aporta su propia variante. En el catálogo se muestra la rareza inicial. Las demás rarezas se consultan expresamente dentro de la ficha; los filtros nunca sustituyen la variante propia de una pieza. La vista rápida también se abre con foco de teclado y se descarta con Escape.
 
 ## Proporciones del arte
 
@@ -31,4 +31,4 @@ Los cambios del diálogo son provisionales hasta pulsar el botón de añadir o g
 - [Mostrar variante](../sincronizaciones/mostrar-variante.md)
 - [Aplicar pieza](../sincronizaciones/aplicar-pieza.md)
 
-**Resolución y cierre (E-03).** Una petición normalizada identifica carta, variante expresa, requisito objetivo o instancia de mesa/build. La sincronización `resolverVariante` es de solo lectura y alimenta tanto la vista rápida como la apertura del diálogo. La ficha nace con la variante final, sin una segunda acción para cambiar la rareza filtrada. El cierre nativo (Escape), botón, navegación o confirmación reinicia la selección temporal; al registrar o editar con éxito, el cierre usa el mismo flujo de la partida. Una confirmación rechazada conserva la ficha abierta.
+**Resolución y cierre (E-03).** Una petición normalizada identifica carta, variante expresa, requisito objetivo o instancia de mesa/build. La sincronización `resolverVariante` es de solo lectura y alimenta tanto la vista rápida como la apertura del diálogo. La ficha nace con la variante final, sin una segunda acción para cambiar la rareza inicial. El cierre nativo (Escape), botón, navegación o confirmación reinicia la selección temporal; al registrar o editar con éxito, el cierre usa el mismo flujo de la partida. Una confirmación rechazada conserva la ficha abierta.

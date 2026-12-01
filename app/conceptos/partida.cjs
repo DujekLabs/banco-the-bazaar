@@ -1,7 +1,7 @@
 "use strict";
 const {clonar,congelar,exito,fallo,uid,porPosicion}=require("../comunes/base.cjs");
 
-function crearPartida({referencias,version,rarezas,validarVariante}){
+function crearPartida({referencias,version,rarezas,validarVariante,heroes}){
  const limites=Object.freeze({day:99,level:99,capacity:10,name:100,notes:12000,piezasPorZona:1000});
  const fichas=new Map(referencias.map(c=>[c.id,c]));
  const nueva=({hero="Stelle"}={})=>({name:"Mi partida",hero,day:1,level:1,capacity:4,board:[],stash:[],skills:[],sockets:{},notes:"",version});
@@ -17,7 +17,7 @@ function crearPartida({referencias,version,rarezas,validarVariante}){
  const posicion=(p,item,requested=null)=>requested===null?libre(p,item):cabe(p,item,requested)?requested:-1;
  function varianteValida(o,z){const c=fichas.get(o?.id);return Boolean(c&&validarVariante(o)&&(z==="skills")===(c.tipo==="Habilidad"));}
  function validar({partida:p}){
-  if(!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>limites.name||!["Stelle","Jules"].includes(p.hero)||!Number.isInteger(p.capacity)||p.capacity<1||p.capacity>limites.capacity)return fallo("partida_invalida","La partida no es compatible.");
+  if(!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>limites.name||!heroes.includes(p.hero)||!Number.isInteger(p.capacity)||p.capacity<1||p.capacity>limites.capacity)return fallo("partida_invalida","La partida no es compatible.");
   if(!["day","level"].every(k=>p[k]===null||Number.isInteger(p[k])&&p[k]>=1&&p[k]<=limites[k])||typeof p.notes!=="string"||p.notes.length>limites.notes||!p.sockets||typeof p.sockets!=="object"||Array.isArray(p.sockets))return fallo("datos_invalidos","Revisa los datos de la partida.");
   if(Object.entries(p.sockets).some(([n,v])=>!(/^[0-9]$/.test(n)&&Number(n)<p.capacity&&["frío","calor","?"].includes(v))))return fallo("temperatura_invalida","Libera los huecos y las temperaturas que quieres cerrar.");
   const keys=new Set();

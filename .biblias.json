@@ -9,7 +9,8 @@
       "rutas": [
         "app/conceptos/banco.cjs",
         "app/datos.js",
-        "tools/preparar_web.py"
+        "tools/preparar_web.py",
+        "tools/incorporar_dooley.py"
       ]
     },
     "Consulta del catálogo": {

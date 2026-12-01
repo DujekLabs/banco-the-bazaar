@@ -5,13 +5,17 @@ function heroHtml(){
 }
 function cardSize(c){return c.tipo==="Habilidad"?"Habilidad":c.size===1?"Pequeño":c.size===2?"Mediano":"Grande";}
 function sectionLabel(name){return `<span class="filter-label">${name}</span>`;}
-function selFilter(key,label,opts){return `<label class="field">${sectionLabel(label)}<select data-filter="${key}">${options(opts,filters[key])}</select></label>`;}
+function permiteAtajoNucleos(){return filters.hero==="Dooley"&&picking!=="skills";}
+function selFilter(key,label,opts,ayuda=""){
+ const control=`<label class="field">${sectionLabel(label)}<select data-filter="${key}" ${ayuda?`aria-describedby="filter-help-${key}"`:""}>${options(opts,filters[key])}</select></label>`;
+ return ayuda?`<div>${control}<p id="filter-help-${key}" class="filter-hint">${esc(ayuda)}</p></div>`:control;
+}
 function filterHtml(){
- const heroes=[["","Todos los héroes"],["Stelle","Stelle"],["Jules","Jules"],["Common","Comunes"]];
- return `<div class="filter-heading"><strong>${icon("filter")}Filtros</strong><button class="text-btn" data-act="clear">Limpiar</button></div><fieldset><legend class="filter-label">Héroe</legend><div class="hero-options">${heroes.map(([v,n])=>`<label><input type="radio" name="heroe" data-filter="hero" value="${v}" ${filters.hero===v?"checked":""}>${n}</label>`).join("")}</div><label class="shared-option" ${["Stelle","Jules"].includes(filters.hero)?"":"hidden"}><input type="checkbox" data-filter="shared" ${filters.shared?"checked":""}>Incluir comunes</label></fieldset><div class="filter-stack">
+ const heroes=[["","Todos los héroes"],...heroesDisponibles.map(h=>[h,h]),["Common","Comunes"]];
+ return `<div class="filter-heading"><strong>${icon("filter")}Filtros</strong><button class="text-btn" data-act="clear">Limpiar</button></div><fieldset><legend class="filter-label">Héroe</legend><div class="hero-options">${heroes.map(([v,n])=>`<label><input type="radio" name="heroe" data-filter="hero" value="${esc(v)}" ${filters.hero===v?"checked":""}>${esc(n)}</label>`).join("")}</div><label class="shared-option" ${heroesDisponibles.includes(filters.hero)?"":"hidden"}><input type="checkbox" data-filter="shared" ${filters.shared?"checked":""}>Incluir comunes</label></fieldset><div class="filter-stack"><button class="outline cores-shortcut" data-act="showCores" ${permiteAtajoNucleos()?"":"hidden"}>Ver núcleos de Dooley</button>
  ${selFilter("effect","Efecto",[["","Todos los efectos"],...consulta.efectos.slice().sort((a,b)=>a.localeCompare(b,"es"))])}
  ${selFilter("tag","Etiqueta",[["","Todas las etiquetas"],...Object.entries(tagNames).sort((a,b)=>a[1].localeCompare(b[1],"es"))])}
- ${selFilter("tier","Rareza disponible",[["","Todas las rarezas"],...tierNames])}
+ ${selFilter("tier","Rareza de aparición",[["","Todas las rarezas"],...tierNames],"Solo la rareza con la que aparece. Las mejoras están en la ficha.")}
  ${selFilter("size","Tamaño de carta",[["","Todos los tamaños"],["1","Pequeño · 1 hueco"],["2","Mediano · 2 huecos"],["3","Grande · 3 huecos"]])}
  ${selFilter("pool","Disponibilidad",[["normal","Cartas normales"],["all","Normales y especiales"],["special","Solo especiales"]])}</div>`;
 }
@@ -66,9 +70,10 @@ function updateResults(){
   b.querySelector(".kind-count").textContent=count+(count===1?" resultado":" resultados");
  });
  const results=filters.kind==="Objeto"?objects:filters.kind==="Habilidad"?skills:items;
- const heroSelected=["Stelle","Jules"].includes(filters.hero);
+ const heroSelected=heroesDisponibles.includes(filters.hero);
  const sharedCount=results.filter(c=>c.heroes.includes("Common")).length;
  $(".shared-option").hidden=!heroSelected;
+ $(".cores-shortcut").hidden=!permiteAtajoNucleos();
  const sizeField=$('[data-filter="size"]');
  sizeField.disabled=filters.kind==="Habilidad";
  sizeField.closest("label").hidden=sizeField.disabled;

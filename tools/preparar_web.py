@@ -1,6 +1,7 @@
 """Construye los datos de consulta a partir del banco local y, opcionalmente, el HTML portátil."""
 import argparse
 import base64
+import csv
 import hashlib
 import io
 import json
@@ -13,15 +14,45 @@ BANCO = ROOT / "banco"
 PREFIX = "module.exports = "
 from ensamblar_web import ensamblar, actualizar_aplicacion
 
-def datos_web():
-    fuente = json.loads((BANCO / "catalogo-es.json").read_text(encoding="utf-8"))
+def leer_lote(omitir=None):
+    """Cada ID pertenece a una única colección del banco, todas del mismo lote."""
+    manifest = json.loads((BANCO / "colecciones.json").read_text(encoding="utf-8"))
+    fichas, heroes, ids = [], [], set()
+    fuente = None
+    for entrada in manifest["colecciones"]:
+        archivo = entrada["archivo"]
+        if archivo == omitir:
+            continue
+        if not re.fullmatch(r"catalogo(?:-[a-z]+)?-es\.json", archivo):
+            raise ValueError(f"Colección desconocida: {archivo}")
+        coleccion = json.loads((BANCO / archivo).read_text(encoding="utf-8"))
+        if fuente is None:
+            fuente = {k: v for k, v in coleccion.items() if k != "cartas"}
+        if any(coleccion[k] != fuente[k] for k in ("sha256_datos", "sha256_traduccion")):
+            raise ValueError(f"Colección de otro lote: {archivo}")
+        for carta in coleccion["cartas"]:
+            if carta["id"] in ids:
+                raise ValueError(f"ID duplicado en el banco: {carta['id']}")
+            ids.add(carta["id"])
+            fichas.append(carta)
+        heroes.extend(h for h in entrada["heroes"] if h not in heroes)
+    if fuente is None:
+        raise ValueError("El banco no tiene ninguna colección")
+    return {**fuente, "heroes_disponibles": heroes,
+            "cartas": sorted(fichas, key=lambda c: (c["nombre"].casefold(), c["id"]))}
+
+
+def datos_web(fuente=None):
+    if fuente is None:
+        fuente = leer_lote()
     cartas = []
     for carta in fuente["cartas"]:
+        referencias = carta.get("referencias_textos", carta.get("textos_originales"))
         rarezas = {}
         for nombre, nivel in carta["rareza"].items():
             lineas = []
             for indice, efecto in zip(nivel["indices_textos"], nivel["efectos"], strict=True):
-                lineas.append([carta["textos_originales"][indice]["tipo"], efecto["texto"]])
+                lineas.append([referencias[indice]["tipo"], efecto["texto"]])
             rarezas[nombre] = {"efectos": lineas, "segundos": nivel.get("enfriamiento_s")}
         encantamientos = {
             nombre: {rareza: [e["texto"] for e in efectos] for rareza, efectos in valores["por_rareza"].items()}
@@ -35,10 +66,10 @@ def datos_web():
             "tipo": carta["tipo"], "heroes": carta["heroes"], "tags": carta["etiquetas"],
             "size": carta["huecos"], "especial": carta["aparicion"] == "GuidOnly",
             "base": carta["rareza_inicial"], "tiers": rarezas, "ench": encantamientos,
-            "img": "banco/" + carta["imagen"], "nota": carta.get("descripcion") or carta.get("ambientacion") or "",
+            "img": "banco/" + carta["imagen"], "artePendiente": bool(carta.get("arte_pendiente")), "nota": carta.get("descripcion") or carta.get("ambientacion") or "",
         })
     version = hashlib.sha256((fuente["sha256_datos"] + fuente["sha256_traduccion"]).encode()).hexdigest()[:16]
-    return {"version": version, "fecha": fuente["consulta"], "cartas": cartas}
+    return {"version": version, "fecha": fuente["consulta"], "heroes": fuente["heroes_disponibles"], "cartas": cartas}
 
 def script(datos):
     return PREFIX + json.dumps(datos, ensure_ascii=False, separators=(",", ":")).replace("<",r"\u003c") + ";\n"
@@ -48,6 +79,19 @@ def escribir(ruta, contenido):
     temporal = ruta.with_suffix(ruta.suffix + ".tmp")
     temporal.write_text(contenido, encoding="utf-8", newline="\n")
     temporal.replace(ruta)
+
+
+def exportar_descripciones(fuente):
+    memoria = io.StringIO(newline="")
+    tabla = csv.writer(memoria, delimiter=";", lineterminator="\n")
+    tabla.writerow(["Nombre", "Tipo", "Héroes", "Disponibilidad en el cliente", "Rareza", "Enfriamiento (s)",
+                    "Efectos", "Nombre inglés", "ID", "Imagen", "Rareza de aparición"])
+    for carta in fuente["cartas"]:
+        for tier, nivel in carta["rareza"].items():
+            tabla.writerow([carta["nombre"], carta["tipo"], ", ".join(carta["heroes"]), carta["aparicion"], tier,
+                            nivel.get("enfriamiento_s", ""), " | ".join(e["texto"] for e in nivel["efectos"]),
+                            carta["nombre_en"], carta["id"], carta["imagen"], carta["rareza_inicial"]])
+    escribir(BANCO / "descripciones-local-es.csv", "\ufeff" + memoria.getvalue())
 
 def actualizar(datos):
     archivo = APP / "datos.js"
@@ -89,7 +133,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--portatil", type=Path, help="Destino del HTML autónomo con imágenes de hasta 448 px")
     args = parser.parse_args()
-    banco = datos_web()
+    fuente = leer_lote()
+    banco = datos_web(fuente)
+    exportar_descripciones(fuente)
     actualizar(banco)
     actualizar_aplicacion()
     if args.portatil:

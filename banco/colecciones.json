@@ -1,0 +1,17 @@
+{
+  "colecciones": [
+    {
+      "archivo": "catalogo-es.json",
+      "heroes": [
+        "Stelle",
+        "Jules"
+      ]
+    },
+    {
+      "archivo": "catalogo-dooley-es.json",
+      "heroes": [
+        "Dooley"
+      ]
+    }
+  ]
+}

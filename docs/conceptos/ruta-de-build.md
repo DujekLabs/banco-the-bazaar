@@ -37,3 +37,7 @@ Piloto Stelle, Despegue y aterrizaje, basado en la guía facilitada y el banco d
 - [Previsualizar la compra](../sincronizaciones/previsualizar-compra.md)
 
 **Compatibilidad editorial (E-03).** La guía indica su lote editorial. Se comprueba que sus IDs existan, tipos y rarezas iniciales sean compatibles, y cada distribución ocupe los huecos publicados. Si cambia el lote pero se conserva esa compatibilidad, la guía sigue disponible con aviso: sus recomendaciones cualitativas pueden requerir revisión. Si falta un ID o no cabe una distribución, se indica que esa guía necesita revisión; Catálogo, Partida y las demás funciones no dependen de renderizarla. Los valores exactos de enfriamiento, daño o Multilanzamiento se consultan en el banco; no se duplican en los consejos.
+
+## Evolución acordada de las guías
+
+Se mantiene el piloto con sus elecciones persistidas. Las nuevas guías usarán el mismo concepto y las referencias estables de Banco. El primer hito es Dooley, incluyendo todos sus núcleos. Cada ruta podrá presentar estados de construcción independientes de la evidencia: descubrimiento, compatible, en desarrollo y completa; propuesta editorial, contraste con fichas, propia probada o pendiente. Una mesa de ejemplo es recomendación, no resultado de combate. Las prioridades y alternativas se recalculan a partir de las piezas y huecos actuales; la lectura de relaciones reales pertenece a Lectura de mesa y se proyecta mediante la composición, sin copiar efectos. El jugador acepta o descarta una sugerencia.
