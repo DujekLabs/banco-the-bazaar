@@ -41,11 +41,23 @@ module.exports={crearArchivo};
 };
 modules['conceptos/banco.cjs']=(module,exports,require)=>{
 "use strict";
-const {congelar}=require("../comunes/base.cjs");
+const {congelar,exito,fallo}=require("../comunes/base.cjs");
 const rarezas=Object.freeze(["Bronce","Plata","Oro","Diamante","Legendaria"]);
 function crearBanco(lote){
  const datos=congelar(lote);
- return Object.freeze({consultar:()=>datos,referencias:()=>datos.cartas.map(c=>congelar({id:c.id,es:c.es,size:c.size,tipo:c.tipo,base:c.base,tags:[...c.tags],tiers:Object.keys(c.tiers),ench:Object.keys(c.ench)})),rarezas});
+ const fichas=new Map(datos.cartas.map(c=>[c.id,c]));
+ // El validador es una regla pura del lote inmutable, no una consulta a estado de otra instancia.
+ function validarVariante(variante){
+  const {id,tier,ench}=variante??{};
+  const c=fichas.get(id);
+  return Boolean(c&&typeof tier==="string"&&Object.hasOwn(c.tiers,tier)&&typeof ench==="string"&&(ench===""||Object.hasOwn(c.ench,ench)&&Object.hasOwn(c.ench[ench],tier)));
+ }
+ function resolverVariante({id,preferida,variante}){
+  const c=fichas.get(id);if(!c)return fallo("carta_ausente","La carta ya no está disponible.");
+  const tier=variante&&Object.hasOwn(variante,"tier")?variante.tier:(validarVariante({id,tier:preferida,ench:""})?preferida:c.base),ench=variante&&Object.hasOwn(variante,"ench")?variante.ench:"";
+  return validarVariante({id,tier,ench})?exito({variante:{id,tier,ench}}):fallo("variante_invalida","Variante no válida.");
+ }
+ return Object.freeze({consultar:()=>datos,validarVariante,resolverVariante,referencias:()=>datos.cartas.map(c=>congelar({id:c.id,es:c.es,size:c.size,tipo:c.tipo,base:c.base,tags:[...c.tags],tiers:Object.keys(c.tiers),ench:Object.keys(c.ench)})),rarezas});
 }
 module.exports={crearBanco};
 
@@ -53,7 +65,7 @@ module.exports={crearBanco};
 };
 modules['conceptos/consulta.cjs']=(module,exports,require)=>{
 "use strict";
-const {norm,clonar,exito,fallo}=require("../comunes/base.cjs");
+const {norm,clonar,exito}=require("../comunes/base.cjs");
 const defaults={q:"",hero:"",shared:true,kind:"Objeto",size:"",tier:"",tag:"",effect:"",pool:"normal",sort:"featured",fitsOnly:false,page:1,skillPage:1};
 const effects={Quemadura:/quem|ardient/,Vuelo:/volar|volador|vuel[oa]|aterriz|despeg/,Congelación:/congela/,Enfriado:/enfriad/,Calentado:/calentad/,Escudo:/escud/,Curación:/curacion|cura\b|curas|curar/,Regeneración:/regenera/,Prisa:/apresur|prisa/,Carga:/\bcarga|cargan/,Veneno:/veneno|envenen/,Crítico:/critic/,Ralentización:/ralenti/,Multilanzamiento:/multilanzamiento/,Daño:/dano/,Destrucción:/destru|destrui/};
 function crearConsulta({cartas,etiquetas,nombreGrupo}){
@@ -91,9 +103,18 @@ function ordenar({items,q,usage}){
  });
  return items;
 }
-function cambiar({campo,valor}){if(!Object.hasOwn(defaults,campo))return fallo("filtro_invalido","Filtro no válido.");filters[campo]=valor;return exito({filtros:clonar(filters)});}
-function actualizar({cambios}){for(const [campo,valor] of Object.entries(cambios))if(Object.hasOwn(defaults,campo))filters[campo]=valor;return exito({filtros:clonar(filters)});}
-return {consultar:()=>clonar(filters),reiniciar:()=>{filters={...defaults};return exito({filtros:clonar(filters)});},cambiar,actualizar,matchingCards,buscarNombre,ordenar,defaults:{...defaults},efectos: Object.keys(effects)};
+function actualizar({cambios,reiniciar=false}){
+ if(reiniciar)filters={...defaults};
+ const observaciones=[];
+ for(const [campo,valor] of Object.entries(cambios)){
+  if(!Object.hasOwn(defaults,campo)){observaciones.push("campo_desconocido");continue;}
+  // Paso de observación PRO-057: registrar campos, nunca los valores del usuario.
+  if(typeof valor!==typeof defaults[campo]||["page","skillPage"].includes(campo)&&(!Number.isInteger(valor)||valor<1))observaciones.push(campo);
+  filters[campo]=valor;
+ }
+ return exito({filtros:clonar(filters),observaciones});
+}
+return {consultar:()=>clonar(filters),actualizar,matchingCards,buscarNombre,ordenar,efectos: Object.keys(effects)};
 }
 module.exports={crearConsulta};
 
@@ -101,12 +122,19 @@ module.exports={crearConsulta};
 modules['conceptos/ficha.cjs']=(module,exports,require)=>{
 "use strict";
 const {clonar,exito,fallo}=require("../comunes/base.cjs");
-function crearFicha(){let estado=null;
- const rareza=(c,preferida)=>Object.hasOwn(c.tiers,preferida)?preferida:c.base;
- function abrir({carta,preferida,variante,contexto,soloConsulta=false}){estado={id:carta.id,tier:rareza(carta,variante?.tier||preferida),ench:variante?.ench||"",context:contexto,routeInspect:soloConsulta};return exito({ficha:clonar(estado)});}
- function cambiar({carta,tier,ench,soloConsulta}){if(!estado||estado.id!==carta.id)return fallo("ficha_ausente","La ficha ya no está abierta.");if(tier!==undefined&&!Object.hasOwn(carta.tiers,tier)||ench!==undefined&&ench!==""&&!Object.hasOwn(carta.ench,ench))return fallo("variante_invalida","Variante no válida.");estado={...estado,...(tier!==undefined?{tier}:{}),...(ench!==undefined?{ench}:{}),...(soloConsulta!==undefined?{routeInspect:soloConsulta}:{})};return exito({ficha:clonar(estado)});}
+function crearFicha({validarVariante}){let estado=null;
+ function abrir({variante,contexto,soloConsulta=false}){
+  if(!variante||!validarVariante(variante))return fallo("variante_invalida","Variante no válida.");
+  const {id,tier,ench}=variante;estado={id,tier,ench,context:contexto,routeInspect:soloConsulta};return exito({ficha:clonar(estado)});
+ }
+ function cambiar({tier,ench,soloConsulta}){
+  if(!estado)return fallo("ficha_ausente","La ficha ya no está abierta.");
+  const variante={id:estado.id,tier:tier===undefined?estado.tier:tier,ench:ench===undefined?estado.ench:ench};
+  if(!validarVariante(variante))return fallo("variante_invalida","Variante no válida.");
+  estado={...estado,...variante,...(soloConsulta!==undefined?{routeInspect:soloConsulta}:{})};return exito({ficha:clonar(estado)});
+ }
  function cerrar(){estado=null;return exito({ficha:null});}
- return Object.freeze({consultar:()=>clonar(estado),abrir,cambiar,rareza,cerrar});
+ return Object.freeze({consultar:()=>clonar(estado),abrir,cambiar,cerrar});
 }
 module.exports={crearFicha};
 
@@ -444,10 +472,10 @@ module.exports={crearLectura};
 modules['conceptos/objetivo.cjs']=(module,exports,require)=>{
 "use strict";
 const {clonar,congelar,exito,fallo}=require("../comunes/base.cjs");
-function crearObjetivo({referencias,rarezas}){
- const fichas=new Map(referencias.map(c=>[c.id,c]));let estado=null;
+function crearObjetivo({rarezas,validarVariante}){
+ let estado=null;
  function validar({objetivo:g}){if(g==null)return exito({objetivo:null});
-  if(typeof g.name!=="string"||g.name.length>100||!Array.isArray(g.pieces)||g.pieces.length>1010||!g.pieces.every(o=>{const c=fichas.get(o?.id);return c&&c.tiers.includes(o.tier)&&(o.ench===""||c.ench.includes(o.ench));}))return fallo("objetivo_incompatible","El objetivo no es compatible.");
+  if(typeof g.name!=="string"||g.name.length>100||!Array.isArray(g.pieces)||g.pieces.length>1010||!g.pieces.every(o=>o&&validarVariante(o)))return fallo("objetivo_incompatible","El objetivo no es compatible.");
   return exito({objetivo:congelar({name:g.name,pieces:g.pieces.map(({id,tier,ench})=>({id,tier,ench}))})});}
  function aplicar({objetivo}){const r=validar({objetivo});if(r.ok)estado=r.objetivo;return r;}
  function comparar({objetivo,posesiones}){
@@ -466,8 +494,8 @@ modules['conceptos/partida.cjs']=(module,exports,require)=>{
 "use strict";
 const {clonar,congelar,exito,fallo,uid,porPosicion}=require("../comunes/base.cjs");
 
-function crearPartida({referencias,version,rarezas}){
- const limites=Object.freeze({day:99,level:99,capacity:10});
+function crearPartida({referencias,version,rarezas,validarVariante}){
+ const limites=Object.freeze({day:99,level:99,capacity:10,name:100,notes:12000,piezasPorZona:1000});
  const fichas=new Map(referencias.map(c=>[c.id,c]));
  const nueva=({hero="Stelle"}={})=>({name:"Mi partida",hero,day:1,level:1,capacity:4,board:[],stash:[],skills:[],sockets:{},notes:"",version});
  const soloPartida=p=>{if(!p||typeof p!=="object")return p;return Object.fromEntries(["name","hero","day","level","capacity","board","stash","skills","sockets","notes","version"].filter(k=>Object.hasOwn(p,k)).map(k=>[k,p[k]]));};
@@ -480,14 +508,14 @@ function crearPartida({referencias,version,rarezas}){
  }
  function libre(p,item){for(let i=0;i<p.capacity;i++)if(cabe(p,item,i))return i;return -1;}
  const posicion=(p,item,requested=null)=>requested===null?libre(p,item):cabe(p,item,requested)?requested:-1;
- function varianteValida(o,z){const c=fichas.get(o?.id);return Boolean(c&&c.tiers.includes(o.tier)&&(o.ench===""||c.ench.includes(o.ench))&&(z==="skills")===(c.tipo==="Habilidad"));}
+ function varianteValida(o,z){const c=fichas.get(o?.id);return Boolean(c&&validarVariante(o)&&(z==="skills")===(c.tipo==="Habilidad"));}
  function validar({partida:p}){
-  if(!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>100||!["Stelle","Jules"].includes(p.hero)||!Number.isInteger(p.capacity)||p.capacity<1||p.capacity>limites.capacity)return fallo("partida_invalida","La partida no es compatible.");
-  if(!["day","level"].every(k=>p[k]===null||Number.isInteger(p[k])&&p[k]>=1&&p[k]<=limites[k])||typeof p.notes!=="string"||p.notes.length>12000||!p.sockets||typeof p.sockets!=="object"||Array.isArray(p.sockets))return fallo("datos_invalidos","Revisa los datos de la partida.");
+  if(!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>limites.name||!["Stelle","Jules"].includes(p.hero)||!Number.isInteger(p.capacity)||p.capacity<1||p.capacity>limites.capacity)return fallo("partida_invalida","La partida no es compatible.");
+  if(!["day","level"].every(k=>p[k]===null||Number.isInteger(p[k])&&p[k]>=1&&p[k]<=limites[k])||typeof p.notes!=="string"||p.notes.length>limites.notes||!p.sockets||typeof p.sockets!=="object"||Array.isArray(p.sockets))return fallo("datos_invalidos","Revisa los datos de la partida.");
   if(Object.entries(p.sockets).some(([n,v])=>!(/^[0-9]$/.test(n)&&Number(n)<p.capacity&&["frío","calor","?"].includes(v))))return fallo("temperatura_invalida","Libera los huecos y las temperaturas que quieres cerrar.");
   const keys=new Set();
   for(const zone of ["board","stash","skills"]){
-   if(!Array.isArray(p[zone])||p[zone].length>1000)return fallo("inventario_invalido","El inventario no es compatible.");
+   if(!Array.isArray(p[zone])||p[zone].length>limites.piezasPorZona)return fallo("inventario_invalido","El inventario no es compatible.");
    for(const o of p[zone]){if(!varianteValida(o,zone)||typeof o.key!=="string"||!/^[a-zA-Z0-9_-]{1,80}$/.test(o.key)||keys.has(o.key))return fallo("pieza_invalida","Una pieza no es compatible o está repetida.");keys.add(o.key);}
   }
   if(!p.board.every(o=>cabe(p,o,o.start,o.key)))return fallo("huecos_invalidos","Libera los huecos que quieres cerrar o revisa la posición.");
@@ -536,7 +564,7 @@ function crearPartida({referencias,version,rarezas}){
  }
  function siguienteRareza({pieza:o}){
   const c=fichas.get(o?.id);
-  return c?rarezas.slice(rarezas.indexOf(o.tier)+1).find(t=>c.tiers.includes(t)):undefined;
+  return c?rarezas.slice(rarezas.indexOf(o.tier)+1).find(t=>validarVariante({id:o.id,tier:t,ench:o.ench})):undefined;
  }
  function preparar({accion,datos={},desde=estado}){
   const p=clonar(soloPartida(desde));let resultado=exito({});let adquirida=null;
@@ -557,7 +585,7 @@ function crearPartida({referencias,version,rarezas}){
   else return fallo("accion_desconocida","Acción de partida no válida.");
   if(!resultado.ok)return resultado;const validacion=validar({partida:p});return validacion.ok?exito({partida:validacion.partida,adquirida:adquirida?clonar(adquirida):null}):validacion;
  }
- return Object.freeze({limites,siguienteRareza,nueva,consultar,validar,aplicar,preparar,compararDisposicion,pieza,usados,cabe,libre,posicion});
+ return Object.freeze({limites,siguienteRareza,nueva,consultar,validar,aplicar,preparar,compararDisposicion,pieza,usados,posicion});
 }
 module.exports={crearPartida};
 
@@ -571,11 +599,11 @@ module.exports={
  id:"stelle-start-stop", hero:"Stelle", name:"Despegue y aterrizaje", version:"7b0c08632d0b4b07",
  branches:{auto:"Automática",delta:"Ala Delta",daga:"Ala de Daga",colchinilla:"Colchinilla + Anemómetro"},
  items:{
-  sim:{id:"62b6d48b-90e5-41a8-8fa1-aa6ba11a7303",role:"Motor",rank:1,from:1,upgrade:1,why:"Alterna el vuelo de vecinos; su tiempo baja de 5 a 2 s.",alts:["anem","orni","kite"]},
-  disc:{id:"13091e74-2fec-4745-82e5-2572b485fedc",role:"Daño y motor",rank:2,from:1,upgrade:4,why:"Arma de un hueco que alterna su propio vuelo cada 4 s.",alts:["grinder","butterfly","rifle"]},
+  sim:{id:"62b6d48b-90e5-41a8-8fa1-aa6ba11a7303",role:"Motor",rank:1,from:1,upgrade:1,why:"Alterna el vuelo de vecinos; su enfriamiento disminuye con las mejoras.",alts:["anem","orni","kite"]},
+  disc:{id:"13091e74-2fec-4745-82e5-2572b485fedc",role:"Daño y motor",rank:2,from:1,upgrade:4,why:"Arma pequeña que alterna su propio vuelo.",alts:["grinder","butterfly","rifle"]},
   gyro:{id:"d9b24744-c718-458e-b836-d61227ab5711",role:"Escalado",rank:3,from:1,upgrade:4,why:"Las armas ganan daño cada vez que despegan.",alts:["butterfly"]},
   head:{id:"e8dea331-db8e-4f11-84ad-1869c6d593b5",role:"Velocidad",rank:4,from:1,upgrade:2,why:"Apresura los objetos al comenzar a volar.",alts:["wings","pinwheel"]},
-  plane:{id:"31dfbc9c-1231-4781-a0a9-a7e3cd458fa8",role:"Motor",rank:5,from:1,upgrade:3,why:"Se alterna a sí mismo; mejora de 5 a 2 s. Brillante da +1 de Multilanzamiento.",alts:["orni","pinwheel","cycle"]},
+  plane:{id:"31dfbc9c-1231-4781-a0a9-a7e3cd458fa8",role:"Motor",rank:5,from:1,upgrade:3,why:"Se alterna a sí mismo y reduce su enfriamiento al mejorar. Brillante añade Multilanzamiento.",alts:["orni","pinwheel","cycle"]},
   orni:{id:"b5f82e87-ffb1-4cc6-a3b3-7193b5f8862a",role:"Motor",rank:13,from:1,why:"Hace volar a un vecino; requiere una forma separada de aterrizar."},
   tethers:{id:"4bb19ca8-9729-423d-8e15-6053314b51df",role:"Defensa",rank:9,from:1,why:"Genera escudo al dejar de volar. Defensa temporal.",alts:["eject","cage","wind"]},
   polish:{id:"d619c665-1d58-46e8-828f-6e7e36a86a7d",role:"Reserva",rank:8,from:1,why:"Considérala si aparece. La guía aconseja planear las mejoras en plata; pendiente verificar por qué."},
@@ -587,7 +615,7 @@ module.exports={
   glue:{id:"004cb876-1ed2-4a4b-88d4-475cea76a03d",role:"Escalado y aterrizajes",rank:1,from:6,upgrade:2,why:"Provoca aterrizajes adyacentes y escala con cada aterrizaje; las dos cifras del efecto aún no tienen unidad verificada.",alts:["lights","eject","cage","pogo"]},
   butterfly:{id:"461e9a8d-331b-46a2-b604-6b04312b3214",role:"Daño temporal",rank:10,from:6,why:"Comienza volando y escala el daño de armas voladoras.",alts:["eject","grinder","polish"]},
   pill:{id:"48a56ce6-8c01-4d1f-853d-22e8b3dfea35",role:"Final de escudo",rank:8,from:6,upgrade:3,why:"Inflige daño igual a tu escudo y gana escudo al recibir prisa.",alts:["rifle","wind"]},
-  anem:{id:"4739a012-8704-44f8-acbd-032f37c41770",role:"Motor y velocidad",rank:6,from:6,upgrade:2,why:"Hace volar vecinos y apresura 2 s al cambiar el vuelo.",alts:["sim"]},
+  anem:{id:"4739a012-8704-44f8-acbd-032f37c41770",role:"Motor y velocidad",rank:6,from:6,upgrade:2,why:"Hace volar vecinos y apresura al cambiar el vuelo.",alts:["sim"]},
   cage:{id:"8ec197b4-a320-4a48-90cd-078373726145",role:"Defensa",rank:11,from:6,why:"Hace aterrizar vecinos pequeños y escuda en los aterrizajes.",alts:["tethers","eject","wind"]},
   eject:{id:"10ff0767-2cf5-49f5-ae5d-bea93d1d3672",role:"Defensa",rank:7,from:6,why:"Hace aterrizar vehículos y drones y escuda por aterrizaje.",alts:["lights","tethers","cage","wind"]},
   meal:{id:"e93df1d5-112d-41ef-9336-e784053d09be",role:"Economía / salud",rank:14,from:6,why:"Cura y, al venderla, otorga salud máxima según rareza."},
@@ -597,10 +625,10 @@ module.exports={
   pogo:{id:"f206ba7b-5496-46fd-abe8-bca5cfebbf2d",role:"Defensa y motor",rank:14,from:6,why:"Alterna vuelo, escuda al despegar y carga vecinos al aterrizar."},
   wind:{id:"17fe0a7a-6432-49ec-a931-9237482bc8f2",role:"Defensa",rank:12,from:6,why:"Escala escudo con despegues y se beneficia de mantenerse volando."},
   delta:{id:"e58f2534-e50e-49da-acdf-5bb270d77a3c",role:"Final de aterrizajes",rank:5,from:6,upgrade:3,why:"Hace despegar a otros objetos y causa daño al aterrizar."},
-  dagger:{id:"2ed1cf1e-8b89-490d-8ae8-7ea0662a4334",role:"Final de daño",rank:5,from:6,upgrade:3,why:"Gana 125/250 de daño por inicio o fin de vuelo, con 7 s de tiempo base."},
+  dagger:{id:"2ed1cf1e-8b89-490d-8ae8-7ea0662a4334",role:"Final de daño",rank:5,from:6,upgrade:3,why:"Gana daño por inicio o fin de vuelo; requiere acelerar su activación."},
   nikola:{id:"4aae4caa-e1f4-454d-8a65-5cf9b7de6ca6",role:"Velocidad",rank:10,from:6,upgrade:4,why:"Carga y ralentiza los vecinos: colocar junto a Ala de Daga, valorando el intercambio."},
   radar:{id:"48080618-333b-4628-af57-de57fbd2f7d4",role:"Por verificar",rank:99,from:8,why:"La guía propone Multilanzamiento; el banco solo confirma su activación de vuelo y encantamientos, no esa bonificación a otros objetos."},
-  sirens:{id:"223bc3f1-8dc6-429b-8c17-af64b24836ec",role:"Velocidad y control",rank:8,from:6,why:"+1 de Multilanzamiento por vehículo o propiedad adyacente. Colócala entre dos compatibles."},
+  sirens:{id:"223bc3f1-8dc6-429b-8c17-af64b24836ec",role:"Velocidad y control",rank:8,from:6,why:"Gana Multilanzamiento por vehículo o propiedad adyacente. Colócala entre vecinos compatibles."},
   wings:{id:"eba5754b-ec09-4263-8d86-b2f5ecaa27ea",role:"Velocidad",rank:9,from:6,why:"Apresura objetos voladores al usarlos; Letal añade crítico de voladores."},
   balloon:{id:"314136b6-8ee8-4ac9-8560-de5249c96e3e",role:"Ruta alternativa",rank:19,from:1,why:"Motor de vuelo y quemadura; alternativa de estilo si falta el núcleo de aterrizajes."}
  },
@@ -645,12 +673,20 @@ modules['conceptos/ruta.cjs']=(module,exports,require)=>{
 "use strict";
 const {clonar,congelar,exito,fallo,uid}=require("../comunes/base.cjs");
 const routeGuide=congelar(require("./ruta-datos.cjs"));
-function crearRuta({referencias,rarezas:tierNames}){
+function crearRuta({referencias,rarezas:tierNames,validarVariante,version}){
 const cards=new Map(referencias.map(c=>[c.id,c]));
 const routeKeys=new Map(Object.entries(routeGuide.items).map(([key,item])=>[item.id,key]));
 const routeCard=key=>cards.get(routeGuide.items[key]?.id);
+function comprobarGuia(){
+ const items=Object.entries(routeGuide.items),skills=routeGuide.skills;
+ const compatible=items.every(([key,item])=>{const c=routeCard(key);return c?.tipo==="Objeto"&&Number.isInteger(c.size)&&c.size>=1&&c.size<=3&&validarVariante({id:c.id,tier:c.base,ench:""})&&(item.alts||[]).every(k=>Object.hasOwn(routeGuide.items,k));})&&
+  skills.every(({id})=>{const c=cards.get(id);return c?.tipo==="Habilidad"&&validarVariante({id,tier:c.base,ench:""});})&&
+  routeGuide.layouts.every(l=>l.order.every(k=>routeCard(k))&&l.order.reduce((s,k)=>s+routeCard(k).size,0)===l.cap);
+ return Object.freeze({compatible,versionDistinta:version!==routeGuide.version});
+}
+const estadoGuia=comprobarGuia();
 function validRouteSelection(route,hero){
- return route==null||(typeof route==="object"&&!Array.isArray(route)&&hero===routeGuide.hero&&route.id===routeGuide.id&&typeof route.branch==="string"&&Object.hasOwn(routeGuide.branches,route.branch)&&
+ return route==null||(typeof route==="object"&&!Array.isArray(route)&&estadoGuia.compatible&&hero===routeGuide.hero&&route.id===routeGuide.id&&typeof route.branch==="string"&&Object.hasOwn(routeGuide.branches,route.branch)&&
   (route.variant==null||routeGuide.layouts.some(l=>l.id===route.variant&&!l.experimental)));
 }
 function routeOwned(p){return p.posesiones;}
@@ -688,8 +724,8 @@ function routeTargets(plan){
  });
 }
 function sortOwned(items){return [...items].sort((a,b)=>tierNames.indexOf(b.o.tier)-tierNames.indexOf(a.o.tier)||Number(b.zone==="board")-Number(a.zone==="board"));}
-function targetMatchIndex(pool,target,plan,usedKeys=new Set()){
- const matches=item=>!usedKeys.has(item.o.key)&&item.o.id===target.id;
+function targetMatchIndex(pool,target,plan){
+ const matches=item=>item.o.id===target.id;
  if(plan.condition==="shiny"&&["disc","plane"].includes(target.key)){
   const enchanted=pool.findIndex(item=>matches(item)&&item.o.ench==="Shiny");if(enchanted>=0)return enchanted;
  }
@@ -792,13 +828,13 @@ function oferta({accion,id,key,tier,ench}){
  }else if(accion==="quitar")ofertas=ofertas.filter(o=>o.key!==key);
  else if(accion==="editar"){
   const o=ofertas.find(v=>v.key===key),c=cards.get(o?.id);if(!o||!c)return fallo("oferta_ausente","La oferta ya no existe.");
-  if(tier!==undefined&&!c.tiers.includes(tier))return fallo("variante_invalida","Rareza no válida.");
-  if(ench!==undefined&&ench!==""&&!c.ench.includes(ench))return fallo("variante_invalida","Encantamiento no válido.");
-  if(tier!==undefined)o.tier=tier;if(ench!==undefined)o.ench=ench;
+  const variante={id:o.id,tier:tier===undefined?o.tier:tier,ench:ench===undefined?o.ench:ench};
+  if(!validarVariante(variante))return fallo("variante_invalida","Variante no válida.");
+  o.tier=variante.tier;o.ench=variante.ench;
  }else return fallo("accion_desconocida","Acción de oferta no válida.");
  return exito({ofertas:consultarOfertas()});
 }
-return Object.freeze({limiteOfertas,guia:()=>routeGuide,consultar,consultarOfertas,seleccionar,oferta,validar,validRouteSelection,ownsRouteCard,automaticRouteBranch,routeBranchName,routeHasShiny,routePlan,routeTargets,routeMatches,routePurchaseList,routeUpgradeList,routeFutureList,routeAlternative,rankedRouteOffers,intenciones});
+return Object.freeze({limiteOfertas,estadoGuia,guia:()=>routeGuide,consultar,consultarOfertas,seleccionar,oferta,validar,ownsRouteCard,automaticRouteBranch,routeBranchName,routeHasShiny,routePlan,routeTargets,routeMatches,routePurchaseList,routeUpgradeList,routeFutureList,routeAlternative,rankedRouteOffers,intenciones});
 }
 module.exports={crearRuta};
 
@@ -875,21 +911,34 @@ function crearGuardado({storage}){
  }
  return {cargar,marcarRecuperacion,marcarBorradoParcial:()=>{bloqueo="borrado_parcial";},estado,verificar,guardar,borrar,originales:()=>clonar(originales),esClave:key=>key===null||claves.some(clave=>prefijo+clave===key)};
 }
-module.exports={crearGuardado};
+// En navegadores con Web Locks, cada petición de escritura usa el mismo bloqueo de origen.
+// La verificación de obsolescencia del guardado sigue siendo necesaria dentro del bloqueo.
+function serializarEscritura({locks,ejecutar}){
+ if(typeof locks?.request!=="function")return ejecutar();
+ return locks.request(prefijo+"escrituras",{mode:"exclusive"},ejecutar);
+}
+module.exports={crearGuardado,serializarEscritura};
 
 };
 modules['sincronizaciones/sistema.cjs']=(module,exports,require)=>{
 "use strict";
 const {clonar,exito,fallo,uid,porPosicion}=require("../comunes/base.cjs");
 const {crearGuardado}=require("./guardado.cjs");
-function crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage}){
+// No hay suscripciones, ni registro de reglas, ni un motor: una reacción a un
+// resultado concreto, una consulta sin mutar y sus consecuencias explícitas.
+function reaccion({cuando,donde,entonces}){
+ const resultado=cuando();if(resultado?.ok===false)return resultado;
+ const contexto=donde(resultado);if(contexto?.ok===false)return contexto;
+ return entonces(resultado,contexto);
+}
+function crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,ficha,storage}){
  let traza=[];const guardado=crearGuardado({storage});
  function flujo(sincronizacion,fn){
   const id=uid();let pasoN=0;
   const paso=(concepto,accion,act)=>{
    let r;try{r=act();}catch{return registrar(fallo("error_interno","No se pudo completar la acción."));}
    return registrar(r);
-   function registrar(res){traza.push({flujo:id,paso:++pasoN,sincronizacion,concepto,accion,ok:res?.ok!==false,codigo:res?.codigo||null});if(traza.length>300)traza.shift();return res;}
+   function registrar(res){traza.push({flujo:id,paso:++pasoN,sincronizacion,concepto,accion,ok:res?.ok!==false,codigo:res?.codigo||null,...(res?.observaciones?.length?{observaciones:res.observaciones}:{})});if(traza.length>300)traza.shift();return res;}
   };
   return fn(paso);
  }
@@ -900,17 +949,22 @@ function crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage}){
   const r=ruta.validar({eleccion:p.route,hero:v.partida.hero}),g=objetivo.validar({objetivo:p.goal});
   return exito({partida:v.partida,seleccion:r.ok?r.seleccion:null,objetivo:g.ok?g.objetivo:null,avisos:[...v.avisos,...(!r.ok?["Ruta incompatible; mesa conservada."]:[]),...(!g.ok?["Objetivo incompatible; mesa conservada."]:[])]});
  }
+ // Cuando se validó una instantánea y se ha guardado (o cargado) correctamente,
+ // donde están las tres proyecciones validadas, entonces se aplican por separado.
  function aplicar(v,paso){
-  paso("Partida","aplicar",()=>partida.aplicar({partida:v.partida}));
-  paso("Ruta de build","seleccionar",()=>ruta.seleccionar({eleccion:v.seleccion,hero:v.partida.hero}));
-  paso("Build objetivo","aplicar",()=>objetivo.aplicar({objetivo:v.objetivo}));
+  const p=paso("Partida","aplicar",()=>partida.aplicar({partida:v.partida}));if(!p.ok)return p;
+  const r=paso("Ruta de build","seleccionar",()=>ruta.seleccionar({eleccion:v.seleccion,hero:v.partida.hero}));if(!r.ok)return r;
+  return paso("Build objetivo","aplicar",()=>objetivo.aplicar({objetivo:v.objetivo}));
  }
  function interpretar(valor){
   if(valor===null)return exito({ausente:true});
   try{return exito({valor:JSON.parse(valor),ausente:false});}catch{return fallo("json_ilegible","El contenido guardado no es un JSON legible.");}
  }
  function inicializar(){return flujo("cargar datos locales",paso=>{
-  const lectura=guardado.cargar();if(!lectura.ok)return {...lectura,avisos:[]};
+  const cuando=paso("Almacenamiento","leer originales",()=>guardado.cargar());
+  cerrarFichaEnFlujo(paso);
+  if(!cuando.ok)return {...cuando,avisos:[]};
+  const lectura=cuando;
   const problemas=[],avisos=[];
   const datosMesa=interpretar(lectura.valores.mesa);
   const v=datosMesa.ok?separar(datosMesa.ausente?partida.nueva():datosMesa.valor):datosMesa;
@@ -933,58 +987,160 @@ function crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage}){
   guardado.marcarRecuperacion({problemas,avisos:[...new Set(avisos)]});
   const comprobacion=guardado.verificar();return {...comprobacion,avisos:[...new Set(avisos)]};
  });}
- function confirmar(v,paso){
-  if(!v.ok)return v;const g=paso("Tus datos","guardar mesa",()=>guardado.guardar({clave:"mesa",valor:unir(v.partida,v.seleccion,v.objetivo)}));if(!g.ok)return g;
-  aplicar(v,paso);return exito({mesa:consultar(),avisos:v.avisos||[]});
+ function confirmar(validada,paso){return reaccion({
+  cuando:()=>validada,
+  donde:v=>({valor:unir(v.partida,v.seleccion,v.objetivo)}),
+  entonces:(v,{valor})=>reaccion({
+   cuando:()=>paso("Almacenamiento","guardar mesa",()=>guardado.guardar({clave:"mesa",valor})),
+   donde:()=>v,
+   entonces:(_,proyecciones)=>{const a=aplicar(proyecciones,paso);return a.ok?exito({mesa:consultar(),avisos:v.avisos||[]}):a;}
+  })
+ });}
+ function limpiarOfertasTras(resultado,necesario,paso){return reaccion({
+  cuando:()=>resultado,
+  donde:()=>({necesario}),
+  entonces:(_,d)=>d.necesario?paso("Ruta de build","limpiar ofertas",()=>ruta.oferta({accion:"limpiar"})):exito({})
+ });}
+ function cerrarFichaEnFlujo(paso){
+  if(ficha.consultar())return paso("Ficha de carta","cerrar",()=>ficha.cerrar());
+  return exito({ficha:null});
  }
- function editar({accion,datos}){return flujo("editar partida",paso=>{
-  const r=paso("Partida",accion,()=>partida.preparar({accion,datos}));if(!r.ok)return r;
-  const v=separar(unir(r.partida,ruta.consultar(),objetivo.consultar())),resultado=confirmar(v,paso);
-  if(resultado.ok&&v.avisos.length)paso("Ruta de build","limpiar ofertas",()=>ruta.oferta({accion:"limpiar"}));
-  return resultado.ok?exito({...resultado,adquirida:r.adquirida}):resultado;
+ function editar({accion,datos,cerrarFicha=false}){return flujo("editar partida",paso=>reaccion({
+  cuando:()=>paso("Partida",accion,()=>partida.preparar({accion,datos})),
+  donde:r=>({validada:separar(unir(r.partida,ruta.consultar(),objetivo.consultar())),cambioHeroe:partida.consultar().hero!==r.partida.hero}),
+  entonces:(r,{validada,cambioHeroe})=>{
+   const confirmada=confirmar(validada,paso);
+   limpiarOfertasTras(confirmada,cambioHeroe,paso);
+   if(confirmada.ok&&cerrarFicha)cerrarFichaEnFlujo(paso);
+   return confirmada.ok?exito({...confirmada,adquirida:r.adquirida}):confirmada;
+  }
+ }));}
+ function seguir({eleccion}){return flujo("seguir ruta",paso=>reaccion({
+  cuando:()=>exito({eleccion}),
+  donde:peticion=>{
+   const p=partida.consultar(),anterior=ruta.consultar();
+   const r=ruta.validar({eleccion:peticion.eleccion,hero:p.hero});if(!r.ok)return r;
+   return {validada:exito({partida:p,seleccion:r.seleccion,objetivo:objetivo.consultar()}),cambioGuia:anterior?.id!==r.seleccion?.id};
+  },
+  entonces:(_,{validada,cambioGuia})=>{
+   const confirmada=confirmar(validada,paso);
+   // Cambiar rama o variante dentro de una guía no reinicia la tienda.
+   limpiarOfertasTras(confirmada,cambioGuia,paso);return confirmada;
+  }
+ }));}
+ function fijarObjetivo({instantanea}){return flujo("fijar objetivo",paso=>reaccion({
+  cuando:()=>exito({instantanea}),
+  donde:({instantanea})=>{
+   const pieces=[...porPosicion(instantanea.board),...instantanea.skills].map(({id,tier,ench})=>({id,tier,ench}));
+   if(!pieces.length)return fallo("objetivo_vacio","Esa build aún no tiene objetos ni habilidades.");
+   const g=objetivo.validar({objetivo:{name:instantanea.name,pieces}});if(!g.ok)return g;
+   return exito({partida:partida.consultar(),seleccion:ruta.consultar(),objetivo:g.objetivo});
+  },
+  entonces:(_,validada)=>confirmar(validada,paso)
+ }));}
+ function archivar(p,paso){return reaccion({
+  cuando:()=>paso("Archivo de builds","preparar",()=>archivo.preparar({instantanea:p})),
+  donde:r=>({valor:r.archivo}),
+  entonces:(_,{valor})=>reaccion({
+   cuando:()=>paso("Almacenamiento","guardar archivo",()=>guardado.guardar({clave:"builds",valor})),
+   donde:()=>({archivo:valor}),
+   entonces:(_,d)=>paso("Archivo de builds","aplicar",()=>archivo.aplicar(d))
+  })
  });}
- function seguir({eleccion}){return flujo("seguir ruta",paso=>{
-  const p=partida.consultar(),r=ruta.validar({eleccion,hero:p.hero});if(!r.ok)return r;
-  return confirmar(exito({partida:p,seleccion:r.seleccion,objetivo:objetivo.consultar()}),paso);
- });}
- function fijarObjetivo({instantanea}){return flujo("fijar objetivo",paso=>{
-  const pieces=[...porPosicion(instantanea.board),...instantanea.skills].map(({id,tier,ench})=>({id,tier,ench}));
-  if(!pieces.length)return fallo("objetivo_vacio","Esa build aún no tiene objetos ni habilidades.");
-  const g=paso("Build objetivo","validar",()=>objetivo.validar({objetivo:{name:instantanea.name,pieces}}));if(!g.ok)return g;
-  return confirmar(exito({partida:partida.consultar(),seleccion:ruta.consultar(),objetivo:g.objetivo}),paso);
- });}
- function archivar(p,paso){const r=paso("Archivo de builds","preparar",()=>archivo.preparar({instantanea:p}));if(!r.ok)return r;
-  const g=paso("Tus datos","guardar archivo",()=>guardado.guardar({clave:"builds",valor:r.archivo}));if(!g.ok)return g;return paso("Archivo de builds","aplicar",()=>archivo.aplicar({archivo:r.archivo}));}
  function guardarBuild(){return flujo("guardar build",paso=>archivar(consultar(),paso));}
- function cargar({instantanea}){return flujo("cargar partida",paso=>{
-  const vigente=guardado.verificar();if(!vigente.ok)return vigente;
-  const v=paso("Partida","validar importación",()=>separar(instantanea));if(!v.ok)return v;
-  const actual=consultar();if(JSON.stringify(actual)===JSON.stringify(unir(v.partida,v.seleccion,v.objetivo)))return exito({misma:true,avisos:[]});
-  const meaningful=JSON.stringify(actual)!==JSON.stringify(partida.nueva());
-  if(meaningful&&!archivo.consultar().some(e=>JSON.stringify(e.run)===JSON.stringify(actual))){const a=archivar(actual,paso);if(!a.ok)return a;}
-  const res=confirmar(v,paso);if(res.ok)paso("Ruta de build","limpiar ofertas",()=>ruta.oferta({accion:"limpiar"}));return res.ok?exito({...res,archivada:meaningful}):res;
- });}
+ function cargar({instantanea}){return flujo("cargar partida",paso=>reaccion({
+  cuando:()=>guardado.verificar(),
+  donde:()=>{
+   const v=separar(instantanea);if(!v.ok)return v;
+   const actual=consultar(),misma=JSON.stringify(actual)===JSON.stringify(unir(v.partida,v.seleccion,v.objetivo));
+   const meaningful=JSON.stringify(actual)!==JSON.stringify(partida.nueva());
+   return {v,actual,misma,meaningful,archivarAnterior:meaningful&&!archivo.consultar().some(e=>JSON.stringify(e.run)===JSON.stringify(actual))};
+  },
+  entonces:(_,{v,actual,misma,meaningful,archivarAnterior})=>{
+   if(misma){const res=exito({misma:true,avisos:[]});limpiarOfertasTras(res,true,paso);cerrarFichaEnFlujo(paso);return res;}
+   if(archivarAnterior){const a=archivar(actual,paso);if(!a.ok)return a;}
+   const res=confirmar(v,paso);limpiarOfertasTras(res,true,paso);if(res.ok)cerrarFichaEnFlujo(paso);return res.ok?exito({...res,archivada:meaningful}):res;
+  }
+ }));}
  const posesiones=p=>["board","stash"].flatMap(zone=>p[zone].map(({key,id,tier,ench})=>({o:{key,id,tier,ench},zone})));
  const contexto=p=>({capacidad:p.capacity,eleccion:p.route||null,posesiones:posesiones(p)});
- function organizar(p,plan,substitute,paso){const colocaciones=paso("Ruta de build","proponer posiciones",()=>ruta.intenciones(contexto(p),plan,substitute));
-  const r=paso("Partida","validar reordenación",()=>partida.preparar({accion:"reorganizar",datos:{colocaciones},desde:p}));return r.ok?exito({next:unir(r.partida,p.route,p.goal)}):r;}
- function previsualizar({mesa:p,oferta}){return flujo("previsualizar compra",paso=>{
-  const vigente=guardado.verificar();if(!vigente.ok)return vigente;
-  if(!oferta){const {plan}=ruta.routePlan(contexto(p)),r=organizar(p,plan,null,paso);return r.ok?exito({...r,plan,base:JSON.stringify(p)}):r;}
-  const r=paso("Partida","preparar compra",()=>partida.preparar({accion:"comprar",datos:oferta,desde:p}));if(!r.ok)return r;
-  const stashOnly=unir(r.partida,p.route,p.goal),{plan}=ruta.routePlan(contexto(stashOnly)),key=Object.entries(ruta.guia().items).find(([,item])=>item.id===oferta.id)?.[0],alt=ruta.routeAlternative(contexto(p),plan,key),wanted=plan.order.includes(key);
-  const candidate=wanted||alt?organizar(stashOnly,plan,alt?{target:alt.key,piece:r.adquirida.key}:null,paso):exito({next:stashOnly});
-  return candidate.ok?exito({base:JSON.stringify(p),acquired:r.adquirida,next:candidate.next,stashOnly,plan,offerKey:oferta.key,oferta:clonar(oferta)}):candidate;
+ // Cuando se consulta una carta, donde la referencia identifica la variante concreta,
+ // entonces ambas presentaciones leen la resolución del mismo Banco. Ninguna consulta escribe.
+ function resolverVariante({origen,mesa}){
+  const {id,contexto,pieza,indiceObjetivo,soloConsulta=false}=origen;
+  let variante=origen.variante;
+  const referencia=contexto||pieza;
+  if(referencia){
+   if(!["board","stash","skills"].includes(referencia.zone))return fallo("pieza_ausente","La pieza ya no está disponible.");
+   variante=(mesa??consultar())[referencia.zone]?.find(o=>o.key===referencia.key);
+   if(!variante)return fallo("pieza_ausente","La pieza ya no está disponible.");
+  }else if(indiceObjetivo!==undefined){
+   variante=(mesa??consultar()).goal?.pieces?.[indiceObjetivo];if(!variante)return fallo("objetivo_incompatible","La pieza objetivo ya no está disponible.");
+  }
+  const donde=banco.resolverVariante({id:variante?.id??id,preferida:consulta.consultar().tier,variante});
+  return donde.ok?exito({variante:donde.variante,contexto:contexto??null,soloConsulta}):donde;
+ }
+ function abrirFicha({origen,mesa}){return flujo("abrir ficha",paso=>reaccion({
+  cuando:()=>exito({origen,mesa}),
+  donde:resolverVariante,
+  entonces:(_,variante)=>paso("Ficha de carta","abrir",()=>ficha.abrir(variante))
+ }));}
+ function cambiarFicha(cambios){return flujo("cambiar ficha",paso=>paso("Ficha de carta","cambiar",()=>ficha.cambiar(cambios)));}
+ function cerrarFicha(){return flujo("cerrar ficha",cerrarFichaEnFlujo);}
+ function actualizarConsulta({cambios={},reiniciar=false}){return flujo("consultar catálogo",paso=>paso("Consulta del catálogo","actualizar filtros",()=>consulta.actualizar({cambios,reiniciar})));}
+ function prepararSelector({zona}){return flujo("abrir selector",paso=>reaccion({
+  cuando:()=>exito({zona}),
+  donde:({zona})=>zona?{kind:zona==="skills"?"Habilidad":"Objeto",hero:partida.consultar().hero}:{},
+  entonces:(_,cambios)=>paso("Consulta del catálogo","actualizar filtros",()=>consulta.actualizar({reiniciar:true,cambios}))
+ }));}
+ function consultarCatalogo({q,mesa=consultar(),soloCabe=false,posicion=null}){
+  const donde=soloCabe?new Set(banco.consultar().cartas.filter(c=>partida.posicion(mesa,{id:c.id},posicion)>=0).map(c=>c.id)):null;
+  return {cartas:consulta.matchingCards({q,disponibles:donde})};
+ }
+ function compararObjetivo({mesa}){
+  const donde=[["board","En mesa"],["stash","En el baúl"],["skills","Adquirida"]].flatMap(([zone,label])=>mesa[zone].map(({key,id,tier,ench})=>({o:{key,id,tier,ench},zone,label})));
+  return {coincidencias:objetivo.comparar({objetivo:mesa.goal,posesiones:donde})};
+ }
+ function editarOferta(datos){return flujo("editar ofertas",paso=>paso("Ruta de build",datos.accion,()=>ruta.oferta(datos)));}
+ function organizar(p,plan,substitute,paso){return reaccion({
+  cuando:()=>exito({mesa:p,plan,substitute}),
+  donde:({mesa,plan,substitute})=>({colocaciones:ruta.intenciones(contexto(mesa),plan,substitute)}),
+  entonces:(_,{colocaciones})=>{
+   const r=paso("Partida","reorganizar",()=>partida.preparar({accion:"reorganizar",datos:{colocaciones},desde:p}));return r.ok?exito({next:unir(r.partida,p.route,p.goal)}):r;
+  }
  });}
- function aceptar({propuesta,modo}){return flujo("confirmar propuesta",paso=>{
-  const vigente=guardado.verificar();if(!vigente.ok)return vigente;
-  const p=consultar();if(!p.route||!propuesta||propuesta.base!==JSON.stringify(p))return fallo("propuesta_caducada","La partida ha cambiado. Vuelve a previsualizar.");
-  if(propuesta.offerKey){const actual=ruta.consultarOfertas().find(o=>o.key===propuesta.offerKey);if(!actual||JSON.stringify(actual)!==JSON.stringify(propuesta.oferta))return fallo("oferta_caducada","La oferta ha cambiado. Vuelve a previsualizar.");}
-  const next=modo==="stash"?propuesta.stashOnly:modo==="arrange"?propuesta.next:null;if(!next)return fallo("propuesta_invalida","La propuesta no es válida.");
-  const validada=separar(next);if(!validada.ok)return validada;
-  if(!propuesta.acquired&&!partida.compararDisposicion({antes:p,despues:validada.partida}).changed)return fallo("sin_cambios","La mesa ya está organizada; no hay cambios que guardar.");
-  const res=confirmar(validada,paso);if(res.ok&&propuesta.offerKey)paso("Ruta de build","quitar oferta",()=>ruta.oferta({accion:"quitar",key:propuesta.offerKey}));return res;
+ function previsualizar({mesa:p,oferta}){return flujo("previsualizar compra",paso=>reaccion({
+  cuando:()=>guardado.verificar(),
+  donde:()=>ruta.estadoGuia.compatible?exito({}):fallo("ruta_incompatible","La guía necesita revisión para este banco."),
+  entonces:()=>oferta?previsualizarCompra(p,oferta,paso):reaccion({
+   cuando:()=>exito({mesa:p}),
+   donde:({mesa})=>ruta.routePlan(contexto(mesa)),
+   entonces:(_,{plan})=>{const r=organizar(p,plan,null,paso);return r.ok?exito({...r,plan,base:JSON.stringify(p)}):r;}
+  })
+ }));}
+ function previsualizarCompra(p,oferta,paso){return reaccion({
+  cuando:()=>paso("Partida","comprar",()=>partida.preparar({accion:"comprar",datos:oferta,desde:p})),
+  donde:r=>{
+   const stashOnly=unir(r.partida,p.route,p.goal),{plan}=ruta.routePlan(contexto(stashOnly)),key=Object.entries(ruta.guia().items).find(([,item])=>item.id===oferta.id)?.[0];
+   return {stashOnly,plan,alt:ruta.routeAlternative(contexto(p),plan,key),wanted:plan.order.includes(key)};
+  },
+  entonces:(r,{stashOnly,plan,alt,wanted})=>{
+   const candidate=wanted||alt?organizar(stashOnly,plan,alt?{target:alt.key,piece:r.adquirida.key}:null,paso):exito({next:stashOnly});
+   return candidate.ok?exito({base:JSON.stringify(p),acquired:r.adquirida,next:candidate.next,stashOnly,plan,offerKey:oferta.key,oferta:clonar(oferta)}):candidate;
+  }
  });}
+ function aceptar({propuesta,modo}){return flujo("confirmar propuesta",paso=>reaccion({
+  cuando:()=>guardado.verificar(),
+  donde:()=>{
+   const p=consultar();if(!p.route||!propuesta||propuesta.base!==JSON.stringify(p))return fallo("propuesta_caducada","La partida ha cambiado. Vuelve a previsualizar.");
+   if(propuesta.offerKey){const actual=ruta.consultarOfertas().find(o=>o.key===propuesta.offerKey);if(!actual||JSON.stringify(actual)!==JSON.stringify(propuesta.oferta))return fallo("oferta_caducada","La oferta ha cambiado. Vuelve a previsualizar.");}
+   const next=modo==="stash"?propuesta.stashOnly:modo==="arrange"?propuesta.next:null;if(!next)return fallo("propuesta_invalida","La propuesta no es válida.");
+   const validada=separar(next);if(!validada.ok)return validada;
+   if(!propuesta.acquired&&!partida.compararDisposicion({antes:p,despues:validada.partida}).changed)return fallo("sin_cambios","La mesa ya está organizada; no hay cambios que guardar.");
+   return validada;
+  },
+  entonces:(_,validada)=>{const res=confirmar(validada,paso);if(res.ok&&propuesta.offerKey)paso("Ruta de build","quitar oferta",()=>ruta.oferta({accion:"quitar",key:propuesta.offerKey}));return res;}
+ }));}
  function exportarTodo(){return flujo("exportar datos",paso=>{
   const vigente=guardado.verificar({permitirRecuperacion:true});if(!vigente.ok)return vigente;
   return paso("Tus datos","exportar",()=>tusDatos.exportar({mesa:consultar(),archivo:archivo.consultar(),traza,originales:guardado.originales()}));
@@ -1000,11 +1156,11 @@ function crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage}){
  function borrarTodo({confirmado}){return flujo("borrar datos",paso=>{
   const a=paso("Tus datos","autorizar borrado",()=>tusDatos.autorizarBorrado({confirmado}));if(!a.ok)return a;
   const m=paso("Almacenamiento","borrar mesa",()=>guardado.borrar({clave:"mesa"}));if(!m.ok)return m;
-  aplicar(separar(partida.nueva()),paso);paso("Ruta de build","limpiar ofertas",()=>ruta.oferta({accion:"limpiar"}));
+  aplicar(separar(partida.nueva()),paso);paso("Ruta de build","limpiar ofertas",()=>ruta.oferta({accion:"limpiar"}));cerrarFichaEnFlujo(paso);
   const b=paso("Almacenamiento","borrar archivo",()=>guardado.borrar({clave:"builds"}));if(!b.ok){guardado.marcarBorradoParcial();return {...b,parcial:true,mensaje:"La mesa ya se ha borrado, pero no se pudo completar el borrado del archivo de builds. Recarga antes de continuar."};}
-  paso("Archivo de builds","vaciar",()=>archivo.aplicar({archivo:[]}));traza=[];return exito({});
+  paso("Archivo de builds","vaciar",()=>archivo.aplicar({archivo:[]}));paso("Consulta del catálogo","reiniciar filtros",()=>consulta.actualizar({reiniciar:true,cambios:{}}));traza=[];return exito({});
  });}
- return {flujo,consultar,inicializar,editar,seguir,fijarObjetivo,guardarBuild,cargar,contexto,organizar:(p,plan,substitute)=>flujo("previsualizar organización",paso=>organizar(p,plan,substitute,paso)),previsualizar,aceptar,exportarTodo,exportarOriginales,recuperar,borrarTodo,estadoGuardado:guardado.estado,comprobarGuardado:guardado.verificar,esClaveGuardada:guardado.esClave,traza:()=>clonar(traza)};
+ return {consultar,inicializar,editar,seguir,fijarObjetivo,guardarBuild,cargar,contexto,resolverVariante,abrirFicha,cambiarFicha,cerrarFicha,actualizarConsulta,prepararSelector,consultarCatalogo,compararObjetivo,editarOferta,previsualizar,aceptar,exportarTodo,exportarOriginales,recuperar,borrarTodo,estadoGuardado:guardado.estado,comprobarGuardado:guardado.verificar,esClaveGuardada:guardado.esClave,traza:()=>clonar(traza)};
 
 }
 module.exports={crearSistema};
@@ -1036,38 +1192,39 @@ const ganadoras=require("../conceptos/ganadoras.cjs");
 const tusDatos=require("../conceptos/tus-datos.cjs");
 const {crearSistema}=require("../sincronizaciones/sistema.cjs");
 const {norm,porPosicion}=require("../comunes/base.cjs");
+const tagNames={Weapon:"Arma",Tool:"Herramienta",Food:"Comida",Tech:"Tecnología",Vehicle:"Vehículo",Relic:"Reliquia",Apparel:"Vestimenta",Loot:"Botín",Drone:"Dron",Property:"Propiedad",Friend:"Amigo",Toy:"Juguete",Aquatic:"Acuático",Dragon:"Dragón",Instrument:"Instrumento",Ray:"Rayo",Trap:"Trampa",Merchant:"Comerciante",Potion:"Poción",Reagent:"Reactivo"};
 const banco=crearBanco(require("../datos.js"));
 const data=banco.consultar(),cards=new Map(data.cartas.map(c=>[c.id,c])),byEnglish=new Map(data.cartas.map(c=>[c.en,c]));
 const tierNames=banco.rarezas,referencias=banco.referencias();
-const partida=crearPartida({referencias,version:data.version,rarezas:tierNames}),ruta=crearRuta({referencias,rarezas:tierNames}),objetivo=crearObjetivo({referencias,rarezas:tierNames}),archivo=crearArchivo(),ficha=crearFicha();
+const validarVariante=banco.validarVariante;
+const partida=crearPartida({referencias,version:data.version,rarezas:tierNames,validarVariante}),ruta=crearRuta({referencias,version:data.version,rarezas:tierNames,validarVariante}),objetivo=crearObjetivo({rarezas:tierNames,validarVariante}),archivo=crearArchivo(),ficha=crearFicha({validarVariante});
+const consulta=crearConsulta({cartas:data.cartas,etiquetas:tagNames,nombreGrupo:groups});
 const lectura=crearLectura({fichas:data.cartas.map(({id,size,tags,tiers,ench})=>({id,size,tags,tiers,ench}))});
 // Acceder de forma perezosa: el navegador puede lanzar una excepción incluso al leer localStorage.
 const storage={getItem:key=>window.localStorage.getItem(key),setItem:(key,valor)=>window.localStorage.setItem(key,valor),removeItem:key=>window.localStorage.removeItem(key)};
-const sistema=crearSistema({partida,ruta,objetivo,archivo,tusDatos,storage});
+const sistema=crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,ficha,storage});
 const inicial=sistema.inicializar();
-let run=sistema.consultar(),saved=archivo.consultar(),routeOffers=ruta.consultarOfertas(),detail=null;
-function refrescarDatos(){run=sistema.consultar();saved=archivo.consultar();routeOffers=ruta.consultarOfertas();}
+let run=sistema.consultar(),saved=archivo.consultar(),routeOffers=ruta.consultarOfertas(),detail=ficha.consultar(),filters=consulta.consultar();
+function refrescarDatos(){run=sistema.consultar();saved=archivo.consultar();routeOffers=ruta.consultarOfertas();detail=ficha.consultar();filters=consulta.consultar();}
 function resultado(r){if(!r.ok){if(r.parcial){refrescarDatos();if(typeof reiniciarVistaGuardada==="function")reiniciarVistaGuardada();}notice(r.mensaje);return false;}refrescarDatos();if(typeof renderEstadoGuardado==="function")renderEstadoGuardado();if(r.avisos?.length)notice(r.avisos.join(" "));return true;}
-const routeGuide=ruta.guia(),routeKeys=new Map(Object.entries(routeGuide.items).map(([key,item])=>[item.id,key])),routeCard=key=>cards.get(routeGuide.items[key]?.id);
+const routeGuide=ruta.guia(),routeCard=key=>cards.get(routeGuide.items[key]?.id);
 const routeActiveContext=p=>sistema.contexto(p);
 const routePlan=p=>ruta.routePlan(routeActiveContext(p)),routeHasShiny=p=>ruta.routeHasShiny(routeActiveContext(p)),automaticRouteBranch=p=>ruta.automaticRouteBranch(routeActiveContext(p)),routeBranchName=ruta.routeBranchName;
 const routeMatches=(p,l)=>ruta.routeMatches(routeActiveContext(p),l),routeTargets=ruta.routeTargets,routePurchaseList=(p,l)=>ruta.routePurchaseList(routeActiveContext(p),l),routeUpgradeList=(p,l)=>ruta.routeUpgradeList(routeActiveContext(p),l),routeFutureList=(p,l)=>ruta.routeFutureList(routeActiveContext(p),l),rankedRouteOffers=(p,l,o)=>ruta.rankedRouteOffers(routeActiveContext(p),l,o),ownsRouteCard=(p,k)=>ruta.ownsRouteCard(routeActiveContext(p),k);
-function routeArrangement(p,l,s){const r=sistema.organizar(p,l,s);return r.ok?r.next:null;}
 const projectRoutePurchase=(p,o)=>sistema.previsualizar({mesa:p,oferta:o});
-function changeOffer(datos){return resultado(sistema.flujo("editar ofertas",paso=>paso("Ruta de build",datos.accion,()=>ruta.oferta(datos))));}
-const emptyRun=()=>partida.nueva(),piece=(c,tier=c.base,ench="")=>partida.pieza({id:c.id,tier,ench}),used=partida.usados,fits=partida.cabe,freePos=partida.libre,placementPosition=partida.posicion,validateRun=p=>partida.validar({partida:p}).ok;
+function changeOffer(datos){return resultado(sistema.editarOferta(datos));}
+const emptyRun=()=>partida.nueva(),piece=(c,tier=c.base,ench="")=>partida.pieza({id:c.id,tier,ench}),used=partida.usados,placementPosition=partida.posicion,validateRun=p=>partida.validar({partida:p}).ok;
 const orderedBoard=p=>porPosicion(p.board);
 function contextoLectura(p){return {board:p.board.map(({key,id,start,tier,ench})=>({key,id,start,tier,ench})),skills:p.skills.map(({key,id,tier,ench})=>({key,id,tier,ench})),hero:p.hero,sockets:{...p.sockets}};}
 const graphData=p=>lectura.grafo(contextoLectura(p));
 const temperatureMap=p=>lectura.temperatureMap(contextoLectura(p)),boardRelations=p=>lectura.boardRelations(contextoLectura(p)),activationGroups=p=>lectura.activationGroups(contextoLectura(p));
 const originals=ganadoras.consultar(),featuredUsage=hero=>ganadoras.uso({hero});
-function compareGoal(p){return objetivo.comparar({objetivo:p.goal,posesiones:[["board","En mesa"],["stash","En el baúl"],["skills","Adquirida"]].flatMap(([zone,label])=>p[zone].map(o=>({o:{key:o.key,id:o.id,tier:o.tier,ench:o.ench},zone,label})))});}
-function editarPartida(accion,datos,redibujar=true){const r=sistema.editar({accion,datos});if(!resultado(r))return null;if(redibujar&&currentView()==="mesa")runEditor();return r;}
-function abrirFicha(c,contexto,variante,soloConsulta=false){const r=sistema.flujo("abrir ficha",paso=>paso("Ficha de carta","abrir",()=>ficha.abrir({carta:c,preferida:filters.tier,contexto,variante,soloConsulta})));if(r.ok)detail=r.ficha;return r.ok;}
-function cambiarFicha(cambios){const r=sistema.flujo("cambiar ficha",paso=>paso("Ficha de carta","cambiar",()=>ficha.cambiar({carta:cards.get(detail.id),...cambios})));if(r.ok)detail=r.ficha;else notice(r.mensaje);return r.ok;}
+function compareGoal(p){return sistema.compararObjetivo({mesa:p}).coincidencias;}
+function editarPartida(accion,datos,redibujar=true,cerrarFicha=false){const r=sistema.editar({accion,datos,cerrarFicha});if(!resultado(r))return null;if(redibujar&&currentView()==="mesa")runEditor();return r;}
+function abrirFicha(origen,mesa=run){const r=sistema.abrirFicha({origen,mesa});if(r.ok)detail=r.ficha;else notice(r.mensaje);return r.ok;}
+function cambiarFicha(cambios){const r=sistema.cambiarFicha(cambios);if(r.ok)detail=r.ficha;else notice(r.mensaje);return r.ok;}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-const tagNames={Weapon:"Arma",Tool:"Herramienta",Food:"Comida",Tech:"Tecnología",Vehicle:"Vehículo",Relic:"Reliquia",Apparel:"Vestimenta",Loot:"Botín",Drone:"Dron",Property:"Propiedad",Friend:"Amigo",Toy:"Juguete",Aquatic:"Acuático",Dragon:"Dragón",Instrument:"Instrumento",Ray:"Rayo",Trap:"Trampa",Merchant:"Comerciante",Potion:"Poción",Reagent:"Reactivo"};
 const enchantNames={Golden:"Dorado",Heavy:"Pesado",Icy:"Helado",Turbo:"Turbo",Shielded:"Escudado",Restorative:"Restaurador",Toxic:"Tóxico",Fiery:"Ardiente",Shiny:"Brillante",Deadly:"Letal",Radiant:"Radiante",Obsidian:"Obsidiana",Mossy:"Musgoso"};
 const glyphs={cards:'<rect x="6" y="5" width="12" height="15" rx="2"/><path d="m5 7-2 1 2 12m14-13 2 1-1 11m-8-11 2 3-2 3-2-3z"/>',board:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M8 6v12m8-12v12"/>',book:'<path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1zM12 6v14"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',filter:'<path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',left:'<path d="m14 5-7 7 7 7"/>',right:'<path d="m9 5 7 7-7 7"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',star:'<path d="m12 2 2.5 6.5 7 .5-5.5 4.5 1.7 7-5.7-3.9L6.3 21 8 14 2.5 9l7-.5z"/>',case:'<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M8 8V4h8v4M3 13h18"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',spark:'<path d="m12 2 3.1 6.9L22 12l-6.9 3.1L12 22l-3.1-6.9L2 12l6.9-3.1z"/>',plus:'<path d="M12 4v16M4 12h16"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',check:'<path d="m4 12 5 5L20 6"/>',trophy:'<path d="M7 3h10v5c0 5-3 7-5 7s-5-2-5-7zm0 2H3v2c0 3 2 4 5 4m9-6h4v2c0 3-2 4-5 4m-4 4v5m-4 1h8"/>'};
 function icon(name){return `<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${glyphs[name]||""}</svg>`;}
@@ -1097,10 +1254,9 @@ function notice(msg){
  toastTimer=setTimeout(()=>out.classList.remove("show"),4300);
 }
 
-const consulta=crearConsulta({cartas:data.cartas,etiquetas:tagNames,nombreGrupo:groups}),defaults=consulta.defaults;
-let filters=consulta.consultar();
-function cambiarFiltros(cambios){const r=sistema.flujo("consultar catálogo",paso=>paso("Consulta del catálogo","actualizar filtros",()=>consulta.actualizar({cambios})));filters=r.filtros;}
-function matchingCards(q){return consulta.matchingCards({q,disponibles:picking==="board"&&filters.fitsOnly?new Set(data.cartas.filter(c=>boardAddPosition(c.id)>=0).map(c=>c.id)):null});}
+function cambiarFiltros(cambios){const r=sistema.actualizarConsulta({cambios});if(r.ok)filters=r.filtros;}
+function prepararSelector(zona){const r=sistema.prepararSelector({zona});if(r.ok)filters=r.filtros;}
+function matchingCards(q){return sistema.consultarCatalogo({q,mesa:run,soloCabe:picking==="board"&&filters.fitsOnly,posicion:pickPosition}).cartas;}
 
 
 // composicion/catalogo.js
@@ -1348,11 +1504,11 @@ function selectMesaPiece(zone,key,locate=false){
 function runEditor(){
  const p=run;
  $("#mesa").innerHTML=`<div class="page-head"><div><div class="eyebrow"><span class="rule"></span> CONSTRUCTOR</div><h1>Mi mesa</h1></div><div class="action-row"><button class="outline" data-act="newRun" title="Conserva la partida actual en Builds">Nueva partida</button><button class="outline" data-act="export">Exportar mesa</button><button class="outline" data-act="import">Importar</button><input id="file-import" type="file" accept=".json,application/json" hidden><button class="primary" data-act="saveBuild">${icon("book")} Guardar build</button></div></div>
- <div class="panel form-grid"><label class="field name-field">${sectionLabel("Nombre de la partida")}<input data-run="name" maxlength="100" value="${esc(p.name)}"></label><label class="field">${sectionLabel("Héroe")}<select data-run="hero">${options(["Stelle","Jules"],p.hero)}</select></label>${[["day","Día"],["level","Nivel"],["capacity","Huecos"]].map(([k,l])=>`<label class="field">${sectionLabel(l)}<input type="number" min="1" max="${partida.limites[k]}" data-run="${k}" value="${p[k]??""}" placeholder="–"></label>`).join("")}</div>
+ <div class="panel form-grid"><label class="field name-field">${sectionLabel("Nombre de la partida")}<input data-run="name" maxlength="${partida.limites.name}" value="${esc(p.name)}"></label><label class="field">${sectionLabel("Héroe")}<select data-run="hero">${options(["Stelle","Jules"],p.hero)}</select></label>${[["day","Día"],["level","Nivel"],["capacity","Huecos"]].map(([k,l])=>`<label class="field">${sectionLabel(l)}<input type="number" min="1" max="${partida.limites[k]}" data-run="${k}" value="${p[k]??""}" placeholder="–"></label>`).join("")}</div>
  ${routeMesaSummary(p)}
  <div class="panel"><div class="panel-head"><div><h2>Tablero</h2><p>${used(p)} de ${p.capacity} huecos ocupados · ${p.capacity-used(p)} libres</p></div><button class="primary" data-picker="board">${icon("plus")} Objeto</button></div>${boardHtml(p,true)}${p.hero==="Jules"?`<p class="socket-help">Pulsa bajo cada hueco para alternar su temperatura. ❄ Enfriado · ♨ Calentado · ? Sin confirmar</p>`:""}${selected?.zone==="board"?editorTools():p.board.length?'<p class="quiet board-help">Selecciona una pieza para mejorarla, moverla o consultar sus efectos.</p>':""}</div>
  ${[["stash","Baúl","Objeto"],["skills","Habilidades","Habilidad"]].map(([z,title,add])=>`<div class="panel" data-dropzone="${z}"><div class="panel-head"><h2>${title} <small>${p[z].length}</small></h2><button class="outline" data-picker="${z}">${icon("plus")} ${add}</button></div>${pieceStrip(p,z,true)}${selected?.zone===z?editorTools():""}</div>`).join("")}
- ${goalPanel(p)}<div class="panel reading-panel">${readingPanel(p,true)}</div><div class="panel"><label class="field">${sectionLabel("Notas de la partida")}<textarea data-run="notes" maxlength="12000" rows="3" placeholder="Qué funcionó, qué te faltó…">${esc(p.notes)}</textarea></label></div><div class="panel"><div class="panel-head"><div><h2>Tus datos</h2><p>Descarga la partida y todas las builds guardadas, o borra los datos locales.</p></div><div class="action-row"><button class="outline" data-act="exportAll">Exportar todo</button><button class="text-btn danger" data-act="deleteAll">Borrar datos</button></div></div></div>`;
+ ${goalPanel(p)}<div class="panel reading-panel">${readingPanel(p,true)}</div><div class="panel"><label class="field">${sectionLabel("Notas de la partida")}<textarea data-run="notes" maxlength="${partida.limites.notes}" rows="3" placeholder="Qué funcionó, qué te faltó…">${esc(p.notes)}</textarea></label></div><div class="panel"><div class="panel-head"><div><h2>Tus datos</h2><p>Descarga la partida y todas las builds guardadas, o borra los datos locales.</p></div><div class="action-row"><button class="outline" data-act="exportAll">Exportar todo</button><button class="text-btn danger" data-act="deleteAll">Borrar datos</button></div></div></div>`;
  paintArt($("#mesa"));
 }
 function previewObject(){
@@ -1372,8 +1528,8 @@ function buildsView(){
 
 function boardAddPosition(id){return placementPosition(run,{id},picking==="board"?pickPosition:null);}
 function addCard(zone){
- const c=cards.get(detail.id),r=editarPartida("añadir",{id:c.id,tier:detail.tier,ench:detail.ench,zona:zone,posicion:zone==="board"&&picking==="board"?pickPosition:null},false);if(!r)return;
- selected={zone,key:r.adquirida.key};$("#ficha").close();if(picking){picking=null;go("mesa");}else if(currentView()==="mesa")runEditor();else if(currentView()==="rutas")rutasView();
+ const c=cards.get(detail.id),r=editarPartida("añadir",{id:c.id,tier:detail.tier,ench:detail.ench,zona:zone,posicion:zone==="board"&&picking==="board"?pickPosition:null},false,true);if(!r)return;
+ selected={zone,key:r.adquirida.key};cerrarDialogo();if(picking){picking=null;go("mesa");}else if(currentView()==="mesa")runEditor();else if(currentView()==="rutas")rutasView();
  notice(c.es+" "+(zone==="stash"?"en el baúl":zone==="board"?"en la mesa":"en tus habilidades")+".");
 }
 function movePiece(source,target,pos){if(!source)return;const r=editarPartida("mover",{source,target,pos},false);if(r){selectMesaPiece(target,source.key);}}
@@ -1415,7 +1571,7 @@ function goalPanel(p){
 "use strict";
 
 function rarityFor(c) {
-  return ficha.rareza(c,filters.tier);
+  return sistema.resolverVariante({origen:{id:c.id}}).variante.tier;
 }
 
 function nativeArt(c,tier,lazy=true) {
@@ -1475,7 +1631,7 @@ previewTip.setAttribute("role","tooltip");
 previewTip.hidden=true;
 document.body.append(previewTip);
 let tipAnchor=null,tipOpenTimer,tipCloseTimer;
-const tipSelector="button[data-card],button[data-piece]";
+const tipSelector="button[data-card],button[data-piece],button[data-route-edit]";
 function closeTip() {
   clearTimeout(tipOpenTimer);
   clearTimeout(tipCloseTimer);
@@ -1486,16 +1642,11 @@ function closeTip() {
 function showTip(anchor) {
   closeTip();
   if(!anchor.isConnected||$("#ficha").open)return;
-  const d=anchor.dataset;
-  let variant;
-  if(d.fichaTier!==undefined)variant={id:d.card,tier:d.fichaTier,ench:d.fichaEnch||""};
-  if(d.routeTier!==undefined)variant={id:d.card,tier:d.routeTier,ench:d.routeEnch||""};
-  if(d.goalIndex!==undefined)variant=run.goal?.pieces[Number(d.goalIndex)];
-  if(d.piece)variant=(currentView()==="builds"?previewRun:run)?.[d.zone]?.find(o=>o.key===d.piece);
-  const c=cards.get(variant?.id||d.card);
-  if(!c)return;
+  const consulta=solicitudFicha(anchor.dataset),resuelta=sistema.resolverVariante(consulta);
+  if(!resuelta.ok)return;
+  const variant=resuelta.variante,c=cards.get(variant.id);
   tipAnchor=anchor;
-  previewTip.innerHTML=gamePanel(c,variant?.tier||rarityFor(c),variant?.ench);
+  previewTip.innerHTML=gamePanel(c,variant.tier,variant.ench);
   previewTip.hidden=false;
   previewTip.scrollTop=0;
   anchor.setAttribute("aria-describedby",previewTip.id);
@@ -1539,13 +1690,27 @@ window.addEventListener("resize",closeTip);
 window.addEventListener("hashchange",closeTip);
 window.addEventListener("scroll",e=>{if(!previewTip.contains(e.target instanceof Node?e.target:null))closeTip();},true);
 
-function openCard(id,context=null,variante=null,soloConsulta=false){
- closeTip();
- const c=cards.get(id);if(!c)return;
- const obj=context?run[context.zone]?.find(v=>v.key===context.key):variante;
- if(context&&!obj)return;
- if(!abrirFicha(c,context,obj,soloConsulta))return; drawDetail();
+// Los atributos de un disparador se traducen una vez a una petición de consulta.
+// La resolución del banco y la instancia concreta se comparten entre tooltip y diálogo.
+function solicitudFicha(d){
+ const origen={id:d.card};let mesa=run;
+ if(d.routeEdit!==undefined)origen.contexto={zone:d.routeZone,key:d.routeEdit};
+ else if(d.piece!==undefined){origen.pieza={zone:d.zone,key:d.piece};if(typeof currentView==="function"&&currentView()==="builds")mesa=previewRun;}
+ else if(d.goalIndex!==undefined)origen.indiceObjetivo=Number(d.goalIndex);
+ else if(d.fichaTier!==undefined||d.routeTier!==undefined){
+  origen.variante={tier:d.fichaTier??d.routeTier,ench:d.fichaEnch??d.routeEnch??""};origen.soloConsulta=true;
+ }
+ return {origen,mesa};
+}
+function abrirFichaVisible({origen,mesa}){
+ closeTip();if(!abrirFicha(origen,mesa))return;drawDetail();
  if(!$("#ficha").open)$("#ficha").showModal();
+}
+function openCard(id,contexto=null,variante=null,soloConsulta=false){abrirFichaVisible({origen:{id,contexto,variante,soloConsulta},mesa:run});}
+function openCardFromDataset(d){abrirFichaVisible(solicitudFicha(d));}
+function cerrarDialogo(){
+ if(detail){sistema.cerrarFicha();detail=null;}
+ const dialog=$("#ficha");if(dialog.open)dialog.close();
 }
 function detailActions(c){
  if(detail.routeInspect)return `<button class="outline" data-act="close">Cerrar ficha</button>`;
@@ -1567,7 +1732,7 @@ function drawDetail(){
 let routeQuery="",routeRegisterQuery="",routePending=null,routePreviewMode="arrange";
 const routeOfferFull=()=>routeOffers.length>=ruta.limiteOfertas;
 const routeActive=p=>p.hero===routeGuide.hero&&p.route?.id===routeGuide.id;
-function resetRouteUi(){changeOffer({accion:"limpiar"});routeQuery="";routeRegisterQuery="";routePending=null;}
+function resetRouteUi(){routeQuery="";routeRegisterQuery="";routePending=null;}
 function routeCardAttrs(id,tier,ench=""){return `data-card="${esc(id)}" data-route-tier="${esc(tier)}" data-route-ench="${esc(ench)}"`;}
 function routeChip(key){const c=routeCard(key);return `<button class="route-chip" ${routeCardAttrs(c.id,c.base)}>${thumbArt(c,c.base)}<span>${esc(c.es)} <small>${c.size} h.</small></span></button>`;}
 function routeOfferButton(id,cls="text-btn"){
@@ -1609,7 +1774,7 @@ function routeBoard(p,targets=null,real=false){
  return `<div class="route-board-scroll"><div class="route-board-grid" style="--cap:${p.capacity}">${slots}${tiles}<div class="route-slot-labels">${labels}</div></div></div>`;
 }
 function routeMesaSummary(p){
- if(p.hero!==routeGuide.hero)return "";
+ if(p.hero!==routeGuide.hero||!ruta.estadoGuia.compatible)return "";
  if(!routeActive(p))return `<div class="route-mesa-banner"><div><strong>¿Quieres una guía durante la partida?</strong><p>Ruta de Stelle: Despegue y aterrizaje.</p></div><button class="outline" data-act="goRoutes">Ver ruta ${icon("arrow")}</button></div>`;
  const {plan,branch}=routePlan(p),missing=routePurchaseList(p,plan),acquired=plan.order.length-missing.length;
  return `<div class="route-mesa-banner"><div><small>RUTA ACTIVA · ${esc(routeBranchName(branch))}</small><strong>${esc(plan.title)}</strong><p>${acquired}/${plan.order.length} piezas conseguidas${missing.length?` · Buscar: ${esc(routeCard(missing[0].key).es)}`:" · Revisa las mejoras"}</p></div><button class="primary" data-act="goRoutes">Continuar ruta ${icon("arrow")}</button></div>`;
@@ -1743,8 +1908,9 @@ function routeGuideHtml(p){
 }
 function rutasView(){
  const el=$("#rutas"),compatible=run.hero===routeGuide.hero,p=compatible?run:{...emptyRun(),capacity:run.capacity};
+ if(!ruta.estadoGuia.compatible){el.innerHTML='<div class="page-head"><h1>Despegue y aterrizaje</h1></div><div class="panel"><h2>Guía pendiente de revisar</h2><p>El banco de cartas actual no es compatible con los objetos, habilidades o tamaños de esta guía. Puedes seguir utilizando tu mesa y el catálogo.</p></div>';return;}
  if(routePending&&routePending.base!==JSON.stringify(run))routePending=null;
- el.innerHTML=`<div class="page-head"><div><div class="eyebrow"><span class="rule"></span> GUÍA DE PARTIDA</div><h1>Despegue y aterrizaje</h1><p>Stelle · Sigue una ruta de compra desde el primer objeto hasta la mesa final.</p></div></div>${!compatible?`<div class="pick-banner">Esta es una guía de Stelle. Tu partida es de ${esc(run.hero)}; puedes consultarla, pero no seguirla desde ese héroe.</div>`:""}${routeGuideHtml(p)}`;
+ el.innerHTML=`<div class="page-head"><div><div class="eyebrow"><span class="rule"></span> GUÍA DE PARTIDA</div><h1>Despegue y aterrizaje</h1><p>Stelle · Sigue una ruta de compra desde el primer objeto hasta la mesa final.</p></div></div>${ruta.estadoGuia.versionDistinta?'<div class="pick-banner">Guía de otra versión del banco. Los identificadores y tamaños son compatibles, pero los consejos podrían requerir revisión.</div>':""}${!compatible?`<div class="pick-banner">Esta es una guía de Stelle. Tu partida es de ${esc(run.hero)}; puedes consultarla, pero no seguirla desde ese héroe.</div>`:""}${routeGuideHtml(p)}`;
  paintArt(el);
 }
 function routeRefresh(focusSearch=false){rutasView();if(focusSearch)$("#route-search")?.focus();}
@@ -1773,7 +1939,7 @@ function routeClick(d){
  }
  if("routePivot" in d){routeSetBranch(d.routePivot);return true;}
  if("routeSkill" in d){if(routeActive(run)&&routeGuide.skills.some(s=>s.id===d.routeSkill)&&!run.skills.some(o=>o.id===d.routeSkill))routeOpenRegister(d.routeSkill);return true;}
- if("routeEdit" in d){const o=run[d.routeZone]?.find(v=>v.key===d.routeEdit);if(o)openCard(o.id,{zone:d.routeZone,key:o.key});return true;}
+ if("routeEdit" in d){openCardFromDataset(d);return true;}
  if("routeOfferAdd" in d){
   const c=cards.get(d.routeOfferAdd);if(routeActive(run)&&c?.tipo==="Objeto"&&!routeOfferFull()){if(!changeOffer({accion:"añadir",id:c.id}))return true;routeQuery="";routePending=null;routeRefresh(true);$(".route-shop")?.scrollIntoView({block:"start"});}return true;
  }
@@ -1804,7 +1970,7 @@ const knownViews=["catalogo","mesa","builds","rutas"];
 function currentView(){const v=location.hash.slice(1).split("/")[0];return knownViews.includes(v)?v:"catalogo";}
 function go(view){if(location.hash==="#"+view)renderView();else location.hash=view;}
 function renderView(){
- const view=currentView();if($("#ficha").open)$("#ficha").close();
+ const view=currentView();cerrarDialogo();
  for(const v of knownViews){
   const section=document.getElementById(v),link=document.querySelector(`[data-nav="${v}"]`);
   section.hidden=v!==view;
@@ -1814,13 +1980,12 @@ function renderView(){
  if(view==="catalogo")catalog();else if(view==="mesa")runEditor();else if(view==="builds")buildsView();else rutasView();
  renderEstadoGuardado();window.scrollTo(0,0);
 }
-function resetFilters(){cambiarFiltros(defaults);}
 function applyFilter(k,val){
  const cambios={[k]:val,page:1,skillPage:1};
  if(k==="kind"&&val==="Habilidad"){cambios.size="";$('[data-filter="size"]').value="";if(filters.sort==="size"){cambios.sort="featured";$('[data-filter="sort"]').value="featured";}}
  cambiarFiltros(cambios);updateResults();
 }
-function beginPicker(zone,pos=null){picking=zone;pickPosition=pos;resetFilters();cambiarFiltros({kind:zone==="skills"?"Habilidad":"Objeto",hero:run.hero});go("catalogo");requestAnimationFrame(()=>$("#buscar")?.focus({preventScroll:true}));}
+function beginPicker(zone,pos=null){picking=zone;pickPosition=pos;prepararSelector(zone);go("catalogo");requestAnimationFrame(()=>$("#buscar")?.focus({preventScroll:true}));}
 function exportRun(){
  const blob=new Blob([JSON.stringify({formato:"banco-mesa-1",mesa:run},null,2)],{type:"application/json"});
  const a=document.createElement("a"),url=URL.createObjectURL(blob);
@@ -1841,11 +2006,14 @@ function reiniciarVistaGuardada(){selected=null;picking=null;previewId=null;prev
 function recargarDatos(){const r=sistema.inicializar();refrescarDatos();reiniciarVistaGuardada();if(!r.ok)notice(r.mensaje);else notice("Datos guardados recargados.");}
 function recuperarDatos(){
  if(!window.confirm("¿Continuar con los datos compatibles? Se reemplazarán los originales incompatibles. Descárgalos primero si quieres conservarlos. Las builds válidas se mantienen; si la mesa no se puede recuperar, se iniciará una nueva."))return;
- if(resultado(sistema.recuperar({confirmado:true}))){reiniciarVistaGuardada();notice("Datos compatibles recuperados. Ya puedes guardar de nuevo.");}
+ return mutacionUi(()=>{if(resultado(sistema.recuperar({confirmado:true}))){reiniciarVistaGuardada();notice("Datos compatibles recuperados. Ya puedes guardar de nuevo.");}});
 }
-function deleteAll(){if(!window.confirm("¿Borrar de este navegador la partida, el objetivo, la ruta y todas tus builds guardadas? Esta acción no se puede deshacer. Exporta tus datos antes si quieres conservarlos."))return;if(resultado(sistema.borrarTodo({confirmado:true}))){selected=null;picking=null;previewId=null;previewRun=null;sistema.flujo("cerrar ficha",paso=>paso("Ficha de carta","cerrar",()=>ficha.cerrar()));detail=null;routePending=null;routeQuery="";routeRegisterQuery="";resetFilters();runEditor();notice("Datos locales borrados.");}}
-function updateRunField(el){
- const k=el.dataset.run;let val=el.value;
+function deleteAll(){
+ if(!window.confirm("¿Borrar de este navegador la partida, el objetivo, la ruta y todas tus builds guardadas? Esta acción no se puede deshacer. Exporta tus datos antes si quieres conservarlos."))return;
+ return mutacionUi(()=>{if(resultado(sistema.borrarTodo({confirmado:true}))){selected=null;picking=null;previewId=null;previewRun=null;cerrarDialogo();resetRouteUi();runEditor();notice("Datos locales borrados.");}});
+}
+function updateRunField(el,capturado=el.value){
+ const k=el.dataset.run;let val=capturado;
  if(["day","level","capacity"].includes(k))val=val===""?null:Number(val);
  if(k==="name")val=val.trim()||"Mi partida";
  if(!editarPartida("dato",{campo:k,valor:val},false)){el.value=run[k]??"";el.setAttribute?.("aria-invalid","true");return;}
@@ -1853,9 +2021,9 @@ function updateRunField(el){
  if(currentView()==="rutas"){rutasView();$(`#rutas [data-run="${k}"]`)?.focus({preventScroll:true});}else if(k==="capacity"||k==="hero")runEditor();else el.value=val??"";
 }
 const actions={
- clear(){resetFilters();if(picking){cambiarFiltros({kind:picking==="skills"?"Habilidad":"Objeto",hero:run.hero});}catalog();},
+ clear(){prepararSelector(picking);catalog();},
  filterToggle(){mobileFilters=!mobileFilters;$("#filters").classList.toggle("opened",mobileFilters);$(".filter-toggle").setAttribute("aria-expanded",mobileFilters);},
- close(){ $("#ficha").close();},
+ close:cerrarDialogo,
  allBuilds(){previewId=null;buildsView();},
  goMesa(){picking=null;go("mesa");},
  goRoutes(){picking=null;go("rutas");},
@@ -1866,15 +2034,33 @@ const actions={
  newRun(){replaceCurrent({...emptyRun(),hero:run.hero});},
  upgradePiece:upgradeSelected,
  editPiece(){const o=selectedPiece();if(o)openCard(o.id,{...selected});},
- applyPiece(){const ctx=detail.context;if(!ctx)return;if(!editarPartida("editar",{...ctx,tier:detail.tier,ench:detail.ench}))return;$("#ficha").close();if(currentView()==="rutas")rutasView();},
- removePiece(){const o=selectedPiece();if(!o||!window.confirm(`¿Quitar ${cards.get(o.id).es} de tu partida? No se moverá al baúl.`))return;const {zone,key}=selected;if(editarPartida("quitar",{zone,key},false)){selected=null;redrawInventory();}},
+ applyPiece(){const ctx=detail?.context;if(!ctx)return;if(!editarPartida("editar",{...ctx,tier:detail.tier,ench:detail.ench},true,true))return;cerrarDialogo();if(currentView()==="rutas")rutasView();},
+ removePiece(){const o=selectedPiece();if(!o||!window.confirm(`¿Quitar ${cards.get(o.id).es} de tu partida? No se moverá al baúl.`))return;const {zone,key}=selected;return mutacionUi(()=>{if(editarPartida("quitar",{zone,key},false)){selected=null;redrawInventory();}});},
  saveBuild(){if(stashBuild(run))notice(`Build guardada: ${run.name}.`);},
  export:exportRun,exportAll,exportOriginales,recargarDatos,recuperarDatos,deleteAll,
  import(){ $("#file-import").click();}
 };
-document.addEventListener("click",e=>{
- const el=e.target.closest("button,a[data-nav]");if(!el||el.disabled)return;
- const d=el.dataset;
+// Las mutaciones del mismo origen se serializan. Las peticiones que dependían de una
+// ficha, selección o propuesta sustituida mientras esperaban no se ejecutan a ciegas.
+const {serializarEscritura}=require("../sincronizaciones/guardado.cjs");
+function capturarIntencion(){return [run,selected,detail,picking,pickPosition,previewRun,routePending,routePreviewMode,currentView()];}
+function mutacionUi(accion,intencion=capturarIntencion()){
+ const ejecutar=()=>{
+  if(!capturarIntencion().every((valor,i)=>valor===intencion[i])){notice("La partida o selección ha cambiado. Repite la acción.");return;}
+  return accion();
+ };
+ try{
+  const r=serializarEscritura({locks:globalThis.navigator?.locks,ejecutar});
+  return r?.catch?r.catch(()=>notice("No se pudo obtener el bloqueo de guardado. Vuelve a intentarlo.")):r;
+ }catch{notice("No se pudo completar la escritura. Vuelve a intentarlo.");}
+}
+const accionesGuardadas=new Set(["useBuild","goalFromBuild","newRun","upgradePiece","applyPiece","saveBuild","recargarDatos"]);
+function guardaClick(d){
+ return accionesGuardadas.has(d.act)||"add" in d||"socket" in d||"transfer" in d||"nudge" in d||
+  "pos" in d&&!("piece" in d)&&currentView()==="mesa"&&selected&&selected.zone!=="skills"||
+  "routeIncrement" in d||"routePivot" in d||"routeConfirm" in d||["follow","stop"].includes(d.routeAction);
+}
+function procesarClick(el,d){
  if("nav" in d){
   const wasPicking=Boolean(picking);picking=null;
   if(d.nav==="catalogo"&&wasPicking&&currentView()==="catalogo")catalog();
@@ -1882,18 +2068,12 @@ document.addEventListener("click",e=>{
   return;
  }
  if("graphFocus" in d){focusGraph(el);return;}
- if("fichaTier" in d){openCard(d.card,null,{tier:d.fichaTier,ench:d.fichaEnch||""},true);return;}
  if("act" in d){actions[d.act]?.();return;}
  if(currentView()==="rutas"&&routeClick(d))return;
  if("slide" in d){slide=(slide+Number(d.slide)+originals.length)%originals.length;$("#escaparate").innerHTML=heroHtml();paintArt($("#escaparate"));return;}
  if("preview" in d){previewId=d.preview;go("builds");return;}
  if("kind" in d){applyFilter("kind",d.kind);return;}
- if("card" in d){
-  openCard(d.card);
-  if("goalIndex" in d){const o=run.goal.pieces[Number(d.goalIndex)];cambiarFicha({tier:o.tier,ench:o.ench});drawDetail();}
-  if("routeTier" in d){cambiarFicha({tier:d.routeTier,ench:d.routeEnch||"",soloConsulta:true});drawDetail();}
-  return;
- }
+ if("card" in d){openCardFromDataset(d);return;}
  if("tier" in d){if(cambiarFicha({tier:d.tier}))drawDetail();document.querySelector(`[data-tier="${d.tier}"]`)?.focus();return;}
  if("add" in d){addCard(d.add);return;}
  if("page" in d){
@@ -1905,10 +2085,7 @@ document.addEventListener("click",e=>{
  if("picker" in d){beginPicker(d.picker);return;}
  if("locate" in d){selectMesaPiece(d.location,d.locate,true);return;}
  if("piece" in d){
-  if(currentView()==="builds"){
-   const o=previewRun?.[d.zone]?.find(o=>o.key===d.piece);
-   if(o){openCard(o.id);cambiarFicha({tier:o.tier,ench:o.ench});drawDetail();}return;
-  }
+  if(currentView()==="builds"){openCardFromDataset(d);return;}
   selectMesaPiece(d.zone,d.piece);return;
  }
  if("pos" in d&&currentView()==="mesa"){
@@ -1917,16 +2094,25 @@ document.addEventListener("click",e=>{
  if("socket" in d){editarPartida("temperatura",{posicion:Number(d.socket)});return;}
  if("transfer" in d){movePiece(selected,d.transfer);return;}
  if("nudge" in d)nudge(Number(d.nudge));
+}
+document.addEventListener("click",e=>{
+ const el=e.target.closest("button,a[data-nav]");if(!el||el.disabled)return;
+ const d={...el.dataset};
+ if(guardaClick(d))mutacionUi(()=>procesarClick(el,d));else procesarClick(el,d);
 });
 document.addEventListener("input",e=>{if(e.target.id==="buscar")applyFilter("q",e.target.value);else if(currentView()==="rutas")routeSearch(e.target);});
 document.addEventListener("change",async e=>{
  const el=e.target;
+ if(currentView()==="rutas"&&["route-branch","route-variant"].includes(el.id)){
+  const entrada={id:el.id,value:el.value,dataset:{...el.dataset}};mutacionUi(()=>routeChange(entrada));return;
+ }
  if(currentView()==="rutas"&&routeChange(el))return;
  if(el.matches("[data-filter]"))applyFilter(el.dataset.filter,el.type==="checkbox"?el.checked:el.value);
  else if(el.id==="detalle-enc"){if(cambiarFicha({ench:el.value}))drawDetail();$("#detalle-enc")?.focus();}
- else if(el.dataset.run)updateRunField(el);
+ else if(el.dataset.run){const valor=el.value;mutacionUi(()=>updateRunField(el,valor));}
  else if(el.id==="file-import"&&el.files[0]){
-  try{const f=el.files[0];if(f.size>2_000_000)throw Error();const obj=JSON.parse(await f.text());if(obj.formato!=="banco-mesa-1"||!validateRun(obj.mesa))throw Error();replaceCurrent(obj.mesa);}
+  const f=el.files[0],intencion=capturarIntencion();
+  try{if(f.size>2_000_000)throw Error();const obj=JSON.parse(await f.text());if(obj.formato!=="banco-mesa-1"||!validateRun(obj.mesa))throw Error();await mutacionUi(()=>replaceCurrent(obj.mesa),intencion);}
   catch{notice("No se pudo importar. Selecciona un JSON exportado por Banco de The Bazaar.");}el.value="";
  }
 });
@@ -1934,14 +2120,16 @@ document.addEventListener("dragstart",e=>{const b=e.target.closest('[draggable="
 document.addEventListener("dragover",e=>{if(drag&&e.target.closest("[data-pos],[data-dropzone]"))e.preventDefault();});
 document.addEventListener("drop",e=>{
  const slot=e.target.closest("[data-pos]"),box=e.target.closest("[data-dropzone]");if(!drag||(!slot&&!box))return;e.preventDefault();
- if(slot)movePiece(drag,"board",Number(slot.dataset.pos));else if(box.dataset.dropzone==="stash"){const k=e.target.closest("[data-piece]")?.dataset.piece;const pos=run.stash.findIndex(o=>o.key===k);movePiece(drag,"stash",pos<0?null:pos);}
- drag=null;
+ const source={...drag};drag=null;
+ if(slot){const pos=Number(slot.dataset.pos);mutacionUi(()=>movePiece(source,"board",pos));}
+ else if(box.dataset.dropzone==="stash"){const k=e.target.closest("[data-piece]")?.dataset.piece,pos=run.stash.findIndex(o=>o.key===k);mutacionUi(()=>movePiece(source,"stash",pos<0?null:pos));}
 });
 document.addEventListener("dragend",()=>{drag=null;});
 document.addEventListener("keydown",e=>{
  if(e.key==="/"&&currentView()==="catalogo"&&!$("#ficha").open&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)){e.preventDefault();$("#buscar").focus();}
 });
-$("#ficha").addEventListener("click",e=>{if(e.target===$("#ficha")){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}});
+$("#ficha").addEventListener("click",e=>{if(e.target===$("#ficha")){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)cerrarDialogo();}});
+$("#ficha").addEventListener("close",()=>{if(!$("#ficha").open)cerrarDialogo();});
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 $("#version").textContent="Datos del juego · "+new Intl.DateTimeFormat("es-ES",{dateStyle:"long",timeZone:"UTC"}).format(new Date(data.fecha+"T00:00:00Z"));
 window.addEventListener("hashchange",renderView);

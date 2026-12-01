@@ -1,8 +1,8 @@
 "use strict";
 const {clonar,congelar,exito,fallo,uid,porPosicion}=require("../comunes/base.cjs");
 
-function crearPartida({referencias,version,rarezas}){
- const limites=Object.freeze({day:99,level:99,capacity:10});
+function crearPartida({referencias,version,rarezas,validarVariante}){
+ const limites=Object.freeze({day:99,level:99,capacity:10,name:100,notes:12000,piezasPorZona:1000});
  const fichas=new Map(referencias.map(c=>[c.id,c]));
  const nueva=({hero="Stelle"}={})=>({name:"Mi partida",hero,day:1,level:1,capacity:4,board:[],stash:[],skills:[],sockets:{},notes:"",version});
  const soloPartida=p=>{if(!p||typeof p!=="object")return p;return Object.fromEntries(["name","hero","day","level","capacity","board","stash","skills","sockets","notes","version"].filter(k=>Object.hasOwn(p,k)).map(k=>[k,p[k]]));};
@@ -15,14 +15,14 @@ function crearPartida({referencias,version,rarezas}){
  }
  function libre(p,item){for(let i=0;i<p.capacity;i++)if(cabe(p,item,i))return i;return -1;}
  const posicion=(p,item,requested=null)=>requested===null?libre(p,item):cabe(p,item,requested)?requested:-1;
- function varianteValida(o,z){const c=fichas.get(o?.id);return Boolean(c&&c.tiers.includes(o.tier)&&(o.ench===""||c.ench.includes(o.ench))&&(z==="skills")===(c.tipo==="Habilidad"));}
+ function varianteValida(o,z){const c=fichas.get(o?.id);return Boolean(c&&validarVariante(o)&&(z==="skills")===(c.tipo==="Habilidad"));}
  function validar({partida:p}){
-  if(!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>100||!["Stelle","Jules"].includes(p.hero)||!Number.isInteger(p.capacity)||p.capacity<1||p.capacity>limites.capacity)return fallo("partida_invalida","La partida no es compatible.");
-  if(!["day","level"].every(k=>p[k]===null||Number.isInteger(p[k])&&p[k]>=1&&p[k]<=limites[k])||typeof p.notes!=="string"||p.notes.length>12000||!p.sockets||typeof p.sockets!=="object"||Array.isArray(p.sockets))return fallo("datos_invalidos","Revisa los datos de la partida.");
+  if(!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>limites.name||!["Stelle","Jules"].includes(p.hero)||!Number.isInteger(p.capacity)||p.capacity<1||p.capacity>limites.capacity)return fallo("partida_invalida","La partida no es compatible.");
+  if(!["day","level"].every(k=>p[k]===null||Number.isInteger(p[k])&&p[k]>=1&&p[k]<=limites[k])||typeof p.notes!=="string"||p.notes.length>limites.notes||!p.sockets||typeof p.sockets!=="object"||Array.isArray(p.sockets))return fallo("datos_invalidos","Revisa los datos de la partida.");
   if(Object.entries(p.sockets).some(([n,v])=>!(/^[0-9]$/.test(n)&&Number(n)<p.capacity&&["frío","calor","?"].includes(v))))return fallo("temperatura_invalida","Libera los huecos y las temperaturas que quieres cerrar.");
   const keys=new Set();
   for(const zone of ["board","stash","skills"]){
-   if(!Array.isArray(p[zone])||p[zone].length>1000)return fallo("inventario_invalido","El inventario no es compatible.");
+   if(!Array.isArray(p[zone])||p[zone].length>limites.piezasPorZona)return fallo("inventario_invalido","El inventario no es compatible.");
    for(const o of p[zone]){if(!varianteValida(o,zone)||typeof o.key!=="string"||!/^[a-zA-Z0-9_-]{1,80}$/.test(o.key)||keys.has(o.key))return fallo("pieza_invalida","Una pieza no es compatible o está repetida.");keys.add(o.key);}
   }
   if(!p.board.every(o=>cabe(p,o,o.start,o.key)))return fallo("huecos_invalidos","Libera los huecos que quieres cerrar o revisa la posición.");
@@ -71,7 +71,7 @@ function crearPartida({referencias,version,rarezas}){
  }
  function siguienteRareza({pieza:o}){
   const c=fichas.get(o?.id);
-  return c?rarezas.slice(rarezas.indexOf(o.tier)+1).find(t=>c.tiers.includes(t)):undefined;
+  return c?rarezas.slice(rarezas.indexOf(o.tier)+1).find(t=>validarVariante({id:o.id,tier:t,ench:o.ench})):undefined;
  }
  function preparar({accion,datos={},desde=estado}){
   const p=clonar(soloPartida(desde));let resultado=exito({});let adquirida=null;
@@ -92,7 +92,7 @@ function crearPartida({referencias,version,rarezas}){
   else return fallo("accion_desconocida","Acción de partida no válida.");
   if(!resultado.ok)return resultado;const validacion=validar({partida:p});return validacion.ok?exito({partida:validacion.partida,adquirida:adquirida?clonar(adquirida):null}):validacion;
  }
- return Object.freeze({limites,siguienteRareza,nueva,consultar,validar,aplicar,preparar,compararDisposicion,pieza,usados,cabe,libre,posicion});
+ return Object.freeze({limites,siguienteRareza,nueva,consultar,validar,aplicar,preparar,compararDisposicion,pieza,usados,posicion});
 }
 module.exports={crearPartida};
 

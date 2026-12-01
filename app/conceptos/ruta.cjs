@@ -1,12 +1,20 @@
 "use strict";
 const {clonar,congelar,exito,fallo,uid}=require("../comunes/base.cjs");
 const routeGuide=congelar(require("./ruta-datos.cjs"));
-function crearRuta({referencias,rarezas:tierNames}){
+function crearRuta({referencias,rarezas:tierNames,validarVariante,version}){
 const cards=new Map(referencias.map(c=>[c.id,c]));
 const routeKeys=new Map(Object.entries(routeGuide.items).map(([key,item])=>[item.id,key]));
 const routeCard=key=>cards.get(routeGuide.items[key]?.id);
+function comprobarGuia(){
+ const items=Object.entries(routeGuide.items),skills=routeGuide.skills;
+ const compatible=items.every(([key,item])=>{const c=routeCard(key);return c?.tipo==="Objeto"&&Number.isInteger(c.size)&&c.size>=1&&c.size<=3&&validarVariante({id:c.id,tier:c.base,ench:""})&&(item.alts||[]).every(k=>Object.hasOwn(routeGuide.items,k));})&&
+  skills.every(({id})=>{const c=cards.get(id);return c?.tipo==="Habilidad"&&validarVariante({id,tier:c.base,ench:""});})&&
+  routeGuide.layouts.every(l=>l.order.every(k=>routeCard(k))&&l.order.reduce((s,k)=>s+routeCard(k).size,0)===l.cap);
+ return Object.freeze({compatible,versionDistinta:version!==routeGuide.version});
+}
+const estadoGuia=comprobarGuia();
 function validRouteSelection(route,hero){
- return route==null||(typeof route==="object"&&!Array.isArray(route)&&hero===routeGuide.hero&&route.id===routeGuide.id&&typeof route.branch==="string"&&Object.hasOwn(routeGuide.branches,route.branch)&&
+ return route==null||(typeof route==="object"&&!Array.isArray(route)&&estadoGuia.compatible&&hero===routeGuide.hero&&route.id===routeGuide.id&&typeof route.branch==="string"&&Object.hasOwn(routeGuide.branches,route.branch)&&
   (route.variant==null||routeGuide.layouts.some(l=>l.id===route.variant&&!l.experimental)));
 }
 function routeOwned(p){return p.posesiones;}
@@ -44,8 +52,8 @@ function routeTargets(plan){
  });
 }
 function sortOwned(items){return [...items].sort((a,b)=>tierNames.indexOf(b.o.tier)-tierNames.indexOf(a.o.tier)||Number(b.zone==="board")-Number(a.zone==="board"));}
-function targetMatchIndex(pool,target,plan,usedKeys=new Set()){
- const matches=item=>!usedKeys.has(item.o.key)&&item.o.id===target.id;
+function targetMatchIndex(pool,target,plan){
+ const matches=item=>item.o.id===target.id;
  if(plan.condition==="shiny"&&["disc","plane"].includes(target.key)){
   const enchanted=pool.findIndex(item=>matches(item)&&item.o.ench==="Shiny");if(enchanted>=0)return enchanted;
  }
@@ -148,13 +156,13 @@ function oferta({accion,id,key,tier,ench}){
  }else if(accion==="quitar")ofertas=ofertas.filter(o=>o.key!==key);
  else if(accion==="editar"){
   const o=ofertas.find(v=>v.key===key),c=cards.get(o?.id);if(!o||!c)return fallo("oferta_ausente","La oferta ya no existe.");
-  if(tier!==undefined&&!c.tiers.includes(tier))return fallo("variante_invalida","Rareza no válida.");
-  if(ench!==undefined&&ench!==""&&!c.ench.includes(ench))return fallo("variante_invalida","Encantamiento no válido.");
-  if(tier!==undefined)o.tier=tier;if(ench!==undefined)o.ench=ench;
+  const variante={id:o.id,tier:tier===undefined?o.tier:tier,ench:ench===undefined?o.ench:ench};
+  if(!validarVariante(variante))return fallo("variante_invalida","Variante no válida.");
+  o.tier=variante.tier;o.ench=variante.ench;
  }else return fallo("accion_desconocida","Acción de oferta no válida.");
  return exito({ofertas:consultarOfertas()});
 }
-return Object.freeze({limiteOfertas,guia:()=>routeGuide,consultar,consultarOfertas,seleccionar,oferta,validar,validRouteSelection,ownsRouteCard,automaticRouteBranch,routeBranchName,routeHasShiny,routePlan,routeTargets,routeMatches,routePurchaseList,routeUpgradeList,routeFutureList,routeAlternative,rankedRouteOffers,intenciones});
+return Object.freeze({limiteOfertas,estadoGuia,guia:()=>routeGuide,consultar,consultarOfertas,seleccionar,oferta,validar,ownsRouteCard,automaticRouteBranch,routeBranchName,routeHasShiny,routePlan,routeTargets,routeMatches,routePurchaseList,routeUpgradeList,routeFutureList,routeAlternative,rankedRouteOffers,intenciones});
 }
 module.exports={crearRuta};
 

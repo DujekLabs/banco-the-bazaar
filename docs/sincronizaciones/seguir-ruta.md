@@ -13,3 +13,5 @@ El día, el nivel y los huecos son independientes. El usuario confirma los cambi
 Implementación en [sistema.cjs](../../app/sincronizaciones/sistema.cjs), acciones seguir y editar.
 
 Cuando Jorge pulsa el incremento de un contador, y ese contador conocido todavía está dentro de los límites de Partida, se cambia solo ese dato mediante la acción existente y se vuelve a derivar la etapa. Un día o nivel desconocidos requieren anotación explícita en su campo; no se inventa su siguiente valor.
+
+E-03: tras una selección guardada, limpiar ofertas es consecuencia de entrar o salir de la guía, no de cambiar rama o variante. Cambiar héroe o cargar una partida limpia una sola vez en la sincronización de origen; las vistas solo reinician sus búsquedas y propuesta visible. El mismo ID acompaña la escritura de almacenamiento, las acciones de los dueños y la limpieza resultante.

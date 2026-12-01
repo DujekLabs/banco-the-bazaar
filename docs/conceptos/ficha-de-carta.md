@@ -30,3 +30,5 @@ Los cambios del diálogo son provisionales hasta pulsar el botón de añadir o g
 
 - [Mostrar variante](../sincronizaciones/mostrar-variante.md)
 - [Aplicar pieza](../sincronizaciones/aplicar-pieza.md)
+
+**Resolución y cierre (E-03).** Una petición normalizada identifica carta, variante expresa, requisito objetivo o instancia de mesa/build. La sincronización `resolverVariante` es de solo lectura y alimenta tanto la vista rápida como la apertura del diálogo. La ficha nace con la variante final, sin una segunda acción para cambiar la rareza filtrada. El cierre nativo (Escape), botón, navegación o confirmación reinicia la selección temporal; al registrar o editar con éxito, el cierre usa el mismo flujo de la partida. Una confirmación rechazada conserva la ficha abierta.

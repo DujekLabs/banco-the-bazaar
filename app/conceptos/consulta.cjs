@@ -1,5 +1,5 @@
 "use strict";
-const {norm,clonar,exito,fallo}=require("../comunes/base.cjs");
+const {norm,clonar,exito}=require("../comunes/base.cjs");
 const defaults={q:"",hero:"",shared:true,kind:"Objeto",size:"",tier:"",tag:"",effect:"",pool:"normal",sort:"featured",fitsOnly:false,page:1,skillPage:1};
 const effects={Quemadura:/quem|ardient/,Vuelo:/volar|volador|vuel[oa]|aterriz|despeg/,Congelación:/congela/,Enfriado:/enfriad/,Calentado:/calentad/,Escudo:/escud/,Curación:/curacion|cura\b|curas|curar/,Regeneración:/regenera/,Prisa:/apresur|prisa/,Carga:/\bcarga|cargan/,Veneno:/veneno|envenen/,Crítico:/critic/,Ralentización:/ralenti/,Multilanzamiento:/multilanzamiento/,Daño:/dano/,Destrucción:/destru|destrui/};
 function crearConsulta({cartas,etiquetas,nombreGrupo}){
@@ -37,8 +37,17 @@ function ordenar({items,q,usage}){
  });
  return items;
 }
-function cambiar({campo,valor}){if(!Object.hasOwn(defaults,campo))return fallo("filtro_invalido","Filtro no válido.");filters[campo]=valor;return exito({filtros:clonar(filters)});}
-function actualizar({cambios}){for(const [campo,valor] of Object.entries(cambios))if(Object.hasOwn(defaults,campo))filters[campo]=valor;return exito({filtros:clonar(filters)});}
-return {consultar:()=>clonar(filters),reiniciar:()=>{filters={...defaults};return exito({filtros:clonar(filters)});},cambiar,actualizar,matchingCards,buscarNombre,ordenar,defaults:{...defaults},efectos: Object.keys(effects)};
+function actualizar({cambios,reiniciar=false}){
+ if(reiniciar)filters={...defaults};
+ const observaciones=[];
+ for(const [campo,valor] of Object.entries(cambios)){
+  if(!Object.hasOwn(defaults,campo)){observaciones.push("campo_desconocido");continue;}
+  // Paso de observación PRO-057: registrar campos, nunca los valores del usuario.
+  if(typeof valor!==typeof defaults[campo]||["page","skillPage"].includes(campo)&&(!Number.isInteger(valor)||valor<1))observaciones.push(campo);
+  filters[campo]=valor;
+ }
+ return exito({filtros:clonar(filters),observaciones});
+}
+return {consultar:()=>clonar(filters),actualizar,matchingCards,buscarNombre,ordenar,efectos: Object.keys(effects)};
 }
 module.exports={crearConsulta};
