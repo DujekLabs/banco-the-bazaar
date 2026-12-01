@@ -1245,9 +1245,7 @@ function notice(msg){
  if(typeof renderEstadoGuardado==="function")renderEstadoGuardado();
  const dialog=$("#ficha");
  if(dialog.open){
-  let inline=dialog.querySelector(".dialog-status");
-  if(!inline){inline=document.createElement("p");inline.className="dialog-status";inline.setAttribute("role","status");dialog.querySelector(".detail-actions").prepend(inline);}
-  inline.textContent=msg;
+  dialog.querySelector(".dialog-status").textContent=msg;
   return;
  }
  const out=$("#aviso");out.textContent=msg;out.classList.add("show");clearTimeout(toastTimer);
@@ -1293,14 +1291,14 @@ function catalog(){
  const el=$("#catalogo");
  el.innerHTML=`<div class="section-title">
  <div><h2>Catálogo</h2></div>
- <div class="searchbox">${icon("search")}<input type="search" id="buscar" autocomplete="off" aria-label="Buscar por nombre, etiqueta o efecto" placeholder="Nombre o efecto…" value="${esc(filters.q)}"><kbd>/</kbd></div>
+ <label class="search-field"><span class="filter-label">Buscar por nombre, etiqueta o efecto</span><span class="searchbox">${icon("search")}<input type="search" id="buscar" autocomplete="off" placeholder="Nombre o efecto…" value="${esc(filters.q)}"><kbd aria-hidden="true">/</kbd></span></label>
  </div><div id="pick-banner">${pickerBanner()}</div>
  <div class="catalog-kinds" role="group" aria-label="Qué quieres consultar">${kindOptions.map(([value,name,glyph])=>`<button data-kind="${value}" aria-pressed="${filters.kind===value}">${icon(glyph)}<span>${name}<span class="kind-count"></span></span></button>`).join("")}</div>
  <div class="cat-layout">
  <button class="filter-toggle outline" data-act="filterToggle" aria-controls="filters" aria-expanded="${mobileFilters}">${icon("filter")} Filtros</button>
  <aside id="filters" class="filters ${mobileFilters?"opened":""}" aria-label="Filtros de cartas">${filterHtml()}</aside>
  <div class="results">
- <div class="toolsrow"><div id="hits" role="status"></div><label class="sort"><span>Orden</span><select data-filter="sort" aria-label="Orden del catálogo">${options([["featured","Destacadas"],["az","Nombre A–Z"],["za","Nombre Z–A"],["size","Tamaño de carta"]],filters.sort)}</select></label></div>
+ <div class="toolsrow"><div id="hits" role="status"></div><label class="sort"><span>Orden del catálogo</span><select data-filter="sort">${options([["featured","Destacadas"],["az","Nombre A–Z"],["za","Nombre Z–A"],["size","Tamaño de carta"]],filters.sort)}</select></label></div>
  <p id="sort-help" class="sort-help"></p>
  <div class="cards-grid" id="cards-grid"></div><div id="pages"></div>
  </div></div><div id="escaparate" class="catalog-showcase">${heroHtml()}</div>`;
@@ -1458,7 +1456,10 @@ const temperatures={"frío":"Enfriado",calor:"Calentado","?":"Sin confirmar"};
 function selectedPiece(p=run){return selected?p[selected.zone]?.find(o=>o.key===selected.key):null;}
 function boardHtml(p,editable){
  const states=temperatureMap(p);
- const slots=Array.from({length:p.capacity},(_,i)=>`<button class="slot" style="grid-column:${i+1}" data-pos="${i}" aria-label="Hueco ${i+1}" ${editable?"":"disabled"}>＋</button>`).join("");
+ const slots=Array.from({length:p.capacity},(_,i)=>{
+  const ocupado=p.board.some(o=>i>=o.start&&i<o.start+cards.get(o.id).size);
+  return editable&&!ocupado?`<button class="slot" style="grid-column:${i+1}" data-pos="${i}" aria-label="Hueco ${i+1}">＋</button>`:`<span class="slot" style="grid-column:${i+1}" aria-hidden="true"></span>`;
+ }).join("");
  const objs=p.board.map(o=>{
   const c=cards.get(o.id),chosen=editable&&selected?.key===o.key;
   const temp=[...states.get(o.key)].map(t=>temperatures[t]).join(" y ");
@@ -1476,7 +1477,8 @@ function editorTools(){
  const o=selectedPiece();if(!o)return "";
  const c=cards.get(o.id),z=selected.zone;
  const next=nextRarity(o);
- return `<div class="selection"><div class="sel-info">${thumbArt(c,o.tier)}<span><strong>${esc(c.es)}</strong><small>${z==="board"?"Mesa · hueco "+(o.start+1):z==="stash"?"Baúl":"Habilidad"} · ${esc(o.tier)}${o.ench?" · "+esc(enchantNames[o.ench]):""}</small></span></div><div class="action-row">${next?`<button class="primary" data-act="upgradePiece">${icon("spark")} Subir a ${next}</button>`:""}<button class="outline" data-act="editPiece">Ver ficha y editar</button>${z!=="skills"?`<button class="icon-btn" data-nudge="-1" aria-label="Mover a la izquierda">${icon("left")}</button><button class="icon-btn" data-nudge="1" aria-label="Mover a la derecha">${icon("right")}</button><button class="outline" data-transfer="${z==="board"?"stash":"board"}">${z==="board"?"Al baúl":"A la mesa"}</button>`:""}<button class="text-btn danger" data-act="removePiece">Quitar</button></div></div>`;
+ const izquierda=nudgeTarget(run,selected,-1),derecha=nudgeTarget(run,selected,1);
+ return `<div class="selection"><div class="sel-info">${thumbArt(c,o.tier)}<span><strong>${esc(c.es)}</strong><small>${z==="board"?"Mesa · hueco "+(o.start+1):z==="stash"?"Baúl":"Habilidad"} · ${esc(o.tier)}${o.ench?" · "+esc(enchantNames[o.ench]):""}</small></span></div><div class="action-row">${next?`<button class="primary" data-act="upgradePiece">${icon("spark")} Subir a ${next}</button>`:""}<button class="outline" data-act="editPiece">Ver ficha y editar</button>${z!=="skills"?`<button class="icon-btn" data-nudge="-1" aria-label="Mover a la izquierda" ${izquierda===null?"disabled":""}>${icon("left")}</button><button class="icon-btn" data-nudge="1" aria-label="Mover a la derecha" ${derecha===null?"disabled":""}>${icon("right")}</button><button class="outline" data-transfer="${z==="board"?"stash":"board"}">${z==="board"?"Al baúl":"A la mesa"}</button>`:""}<button class="text-btn danger" data-act="removePiece">Quitar</button></div></div>`;
 }
 function nextRarity(o){
  return partida.siguienteRareza({pieza:o});
@@ -1501,14 +1503,20 @@ function selectMesaPiece(zone,key,locate=false){
  if(locate)button?.scrollIntoView({block:"center",inline:"nearest"});
  button?.focus({preventScroll:true});
 }
+function runField({key,label,control,clase=""}){
+ return `<div class="field ${clase}"><label class="filter-label" for="run-${key}">${label}</label>${control}<span id="run-${key}-error" class="field-error" role="alert"></span></div>`;
+}
+function runNumberField(p,key,label){
+ return runField({key,label,control:`<input id="run-${key}" type="number" min="1" max="${partida.limites[key]}" data-run="${key}" aria-describedby="run-${key}-error" value="${p[key]??""}" placeholder="–">`});
+}
 function runEditor(){
- const p=run;
+ const p=run,advertirHeroe=Boolean(p.route||routeOffers.length);
  $("#mesa").innerHTML=`<div class="page-head"><div><div class="eyebrow"><span class="rule"></span> CONSTRUCTOR</div><h1>Mi mesa</h1></div><div class="action-row"><button class="outline" data-act="newRun" title="Conserva la partida actual en Builds">Nueva partida</button><button class="outline" data-act="export">Exportar mesa</button><button class="outline" data-act="import">Importar</button><input id="file-import" type="file" accept=".json,application/json" hidden><button class="primary" data-act="saveBuild">${icon("book")} Guardar build</button></div></div>
- <div class="panel form-grid"><label class="field name-field">${sectionLabel("Nombre de la partida")}<input data-run="name" maxlength="${partida.limites.name}" value="${esc(p.name)}"></label><label class="field">${sectionLabel("Héroe")}<select data-run="hero">${options(["Stelle","Jules"],p.hero)}</select></label>${[["day","Día"],["level","Nivel"],["capacity","Huecos"]].map(([k,l])=>`<label class="field">${sectionLabel(l)}<input type="number" min="1" max="${partida.limites[k]}" data-run="${k}" value="${p[k]??""}" placeholder="–"></label>`).join("")}</div>
+ <div class="panel form-grid">${runField({key:"name",label:"Nombre de la partida",clase:"name-field",control:`<input id="run-name" data-run="name" aria-describedby="run-name-error" maxlength="${partida.limites.name}" value="${esc(p.name)}">`})}${runField({key:"hero",label:"Héroe",control:`<select id="run-hero" data-run="hero" aria-describedby="run-hero-error${advertirHeroe?" hero-change-help":""}">${options(["Stelle","Jules"],p.hero)}</select>`})}${[["day","Día"],["level","Nivel"],["capacity","Huecos"]].map(([k,l])=>runNumberField(p,k,l)).join("")}${advertirHeroe?'<p class="hero-change-help" id="hero-change-help">Si cambias de héroe, dejarás de seguir esta ruta y se descartarán las ofertas anotadas. La mesa, el baúl, las habilidades y el objetivo se conservan.</p>':""}</div>
  ${routeMesaSummary(p)}
  <div class="panel"><div class="panel-head"><div><h2>Tablero</h2><p>${used(p)} de ${p.capacity} huecos ocupados · ${p.capacity-used(p)} libres</p></div><button class="primary" data-picker="board">${icon("plus")} Objeto</button></div>${boardHtml(p,true)}${p.hero==="Jules"?`<p class="socket-help">Pulsa bajo cada hueco para alternar su temperatura. ❄ Enfriado · ♨ Calentado · ? Sin confirmar</p>`:""}${selected?.zone==="board"?editorTools():p.board.length?'<p class="quiet board-help">Selecciona una pieza para mejorarla, moverla o consultar sus efectos.</p>':""}</div>
  ${[["stash","Baúl","Objeto"],["skills","Habilidades","Habilidad"]].map(([z,title,add])=>`<div class="panel" data-dropzone="${z}"><div class="panel-head"><h2>${title} <small>${p[z].length}</small></h2><button class="outline" data-picker="${z}">${icon("plus")} ${add}</button></div>${pieceStrip(p,z,true)}${selected?.zone===z?editorTools():""}</div>`).join("")}
- ${goalPanel(p)}<div class="panel reading-panel">${readingPanel(p,true)}</div><div class="panel"><label class="field">${sectionLabel("Notas de la partida")}<textarea data-run="notes" maxlength="${partida.limites.notes}" rows="3" placeholder="Qué funcionó, qué te faltó…">${esc(p.notes)}</textarea></label></div><div class="panel"><div class="panel-head"><div><h2>Tus datos</h2><p>Descarga la partida y todas las builds guardadas, o borra los datos locales.</p></div><div class="action-row"><button class="outline" data-act="exportAll">Exportar todo</button><button class="text-btn danger" data-act="deleteAll">Borrar datos</button></div></div></div>`;
+ ${goalPanel(p)}<div class="panel reading-panel">${readingPanel(p,true)}</div><div class="panel">${runField({key:"notes",label:"Notas de la partida",control:`<textarea id="run-notes" data-run="notes" aria-describedby="run-notes-error" maxlength="${partida.limites.notes}" rows="3" placeholder="Qué funcionó, qué te faltó…">${esc(p.notes)}</textarea>`})}</div><div class="panel"><div class="panel-head"><div><h2>Tus datos</h2><p>Descarga la partida y todas las builds guardadas, o borra los datos locales.</p></div><div class="action-row"><button class="outline" data-act="exportAll">Exportar todo</button><button class="text-btn danger" data-act="deleteAll">Borrar datos</button></div></div></div>`;
  paintArt($("#mesa"));
 }
 function previewObject(){
@@ -1533,14 +1541,22 @@ function addCard(zone){
  notice(c.es+" "+(zone==="stash"?"en el baúl":zone==="board"?"en la mesa":"en tus habilidades")+".");
 }
 function movePiece(source,target,pos){if(!source)return;const r=editarPartida("mover",{source,target,pos},false);if(r){selectMesaPiece(target,source.key);}}
+function nudgeTarget(p,source,dir){
+ if(!source||!["board","stash"].includes(source.zone)||![-1,1].includes(dir))return null;
+ const o=p[source.zone].find(x=>x.key===source.key);if(!o)return null;
+ let pos;
+ if(source.zone==="stash"){
+  pos=p.stash.indexOf(o)+dir;if(pos<0||pos>=p.stash.length)return null;
+ }else{
+  const len=cards.get(o.id).size;
+  const beside=p.board.find(other=>dir<0?other.start+cards.get(other.id).size===o.start:other.start===o.start+len);
+  pos=beside?beside.start:o.start+dir;if(pos<0||(!beside&&pos+len>p.capacity))return null;
+ }
+ const resultado=partida.preparar({accion:"mover",datos:{source,target:source.zone,pos},desde:p});
+ return resultado.ok?pos:null;
+}
 function nudge(dir){
- const o=selectedPiece();if(!o)return;
- if(selected.zone==="stash"){const idx=run.stash.findIndex(x=>x.key===o.key),to=idx+dir;if(to>=0&&to<run.stash.length)movePiece(selected,"stash",to);return;}
- const len=cards.get(o.id).size;
- const beside=run.board.find(other=>dir<0?other.start+cards.get(other.id).size===o.start:other.start===o.start+len);
- const to=beside?beside.start:o.start+dir;
- if(to<0||(!beside&&to+len>run.capacity))return;
- movePiece(selected,"board",to);
+ const pos=nudgeTarget(run,selected,dir);if(pos!==null)movePiece(selected,selected.zone,pos);
 }
 
 function stashBuild(){return resultado(sistema.guardarBuild());}
@@ -1722,7 +1738,7 @@ function detailActions(c){
 }
 function drawDetail(){
  const c=cards.get(detail.id);
- $("#ficha-body").innerHTML=`<button class="dialog-x icon-btn" data-act="close" aria-label="Cerrar ficha">${icon("close")}</button><div class="detail-top"><div class="detail-img size-${c.size}">${nativeArt(c,detail.tier,false)}</div><div><div class="eyebrow">${esc(groups(c))} · ${esc(c.tipo)}</div><p class="en-name" lang="en">${esc(c.en)}</p><p class="detail-size">${c.size?`${c.size} ${c.size===1?"hueco":"huecos"} de mesa`:"Habilidad"}</p></div></div><div class="detail-body">${c.especial?'<p class="special-note">Carta especial. La vía de obtención está por confirmar.</p>':""}<div class="tier-tabs" aria-label="Rareza">${Object.keys(c.tiers).map(n=>`<button class="tier ${norm(n)}" data-tier="${n}" aria-pressed="${n===detail.tier}">${esc(n)}</button>`).join("")}</div>${gamePanel(c,detail.tier,detail.ench,true)}${c.nota?`<p>${esc(c.nota)}</p>`:""}${Object.keys(c.ench).length?`<label class="field">${sectionLabel("Encantamiento")}<select id="detalle-enc">${options([["","Sin encantamiento"],...Object.keys(c.ench).map(k=>[k,enchantNames[k]||k])],detail.ench)}</select></label>`:""}<details class="comparison"><summary>Comparar rarezas</summary>${Object.entries(c.tiers).map(([n,v])=>`<div><b class="rarity ${norm(n)}"><i></i>${n}</b><span>${v.segundos!=null?esc(String(v.segundos).replace(".",","))+" s · ":""}${v.efectos.map(e=>esc(e[1])).concat((c.ench[detail.ench]?.[n]||[]).map(esc)).join("<br>")}</span></div>`).join("")}</details></div><div class="detail-actions">${detailActions(c)}</div>`;
+ $("#ficha-body").innerHTML=`<button class="dialog-x icon-btn" data-act="close" aria-label="Cerrar ficha">${icon("close")}</button><div class="detail-top"><div class="detail-img size-${c.size}">${nativeArt(c,detail.tier,false)}</div><div><div class="eyebrow">${esc(groups(c))} · ${esc(c.tipo)}</div><p class="en-name" lang="en">${esc(c.en)}</p><p class="detail-size">${c.size?`${c.size} ${c.size===1?"hueco":"huecos"} de mesa`:"Habilidad"}</p></div></div><div class="detail-body">${c.especial?'<p class="special-note">Carta especial. La vía de obtención está por confirmar.</p>':""}<div class="tier-tabs" aria-label="Rareza">${Object.keys(c.tiers).map(n=>`<button class="tier ${norm(n)}" data-tier="${n}" aria-pressed="${n===detail.tier}">${esc(n)}</button>`).join("")}</div>${gamePanel(c,detail.tier,detail.ench,true)}${c.nota?`<p>${esc(c.nota)}</p>`:""}${Object.keys(c.ench).length?`<label class="field">${sectionLabel("Encantamiento")}<select id="detalle-enc">${options([["","Sin encantamiento"],...Object.keys(c.ench).map(k=>[k,enchantNames[k]||k])],detail.ench)}</select></label>`:""}<details class="comparison"><summary>Comparar rarezas</summary>${Object.entries(c.tiers).map(([n,v])=>`<div><b class="rarity ${norm(n)}"><i></i>${n}</b><span>${v.segundos!=null?esc(String(v.segundos).replace(".",","))+" s · ":""}${v.efectos.map(e=>esc(e[1])).concat((c.ench[detail.ench]?.[n]||[]).map(esc)).join("<br>")}</span></div>`).join("")}</details></div><div class="detail-actions"><p class="dialog-status" role="status"></p>${detailActions(c)}</div>`;
  paintArt($("#ficha-body"));
 }
 
@@ -1823,7 +1839,9 @@ function routeOfferResults(p){
   const distinct=new Map();for(const candidate of candidates)if(!distinct.has(candidate.id))distinct.set(candidate.id,candidate);
   results=[...distinct.values()].slice(0,8).map(({id,label})=>({c:cards.get(id),label}));
  }
- return results.length?results.map(({c,label})=>`<button class="route-shop-result" data-route-offer-add="${c.id}" ${routeOfferFull()?"disabled":""} aria-label="Me ofrecen ${esc(c.es)} · ${esc(label)}">${thumbArt(c,c.base)}<span><strong>${esc(c.es)}</strong><small>${c.size} h. · ${esc(label)}</small></span>${icon("plus")}</button>`).join(""):`<p class="quiet">No hay cartas que coincidan.</p>`;
+ const html=results.map(({c,label})=>`<button class="route-shop-result" data-route-offer-add="${c.id}" ${routeOfferFull()?"disabled":""} aria-label="Me ofrecen ${esc(c.es)} · ${esc(label)}">${thumbArt(c,c.base)}<span><strong>${esc(c.es)}</strong><small>${c.size} h. · ${esc(label)}</small></span>${icon("plus")}</button>`).join("");
+ const status=results.length?`${results.length} ${results.length===1?"resultado mostrado":"resultados mostrados"}`:"No hay cartas que coincidan.";
+ return {html,status};
 }
 function routeOfferList(p,plan){
  const ranked=rankedRouteOffers(p,plan,routeOffers);
@@ -1878,11 +1896,11 @@ function routeInventoryHtml(p){
  const editing=selected?.zone==="stash"&&selectedPiece(p);
  return `<div class="route-inventory"><div class="panel-head"><div><h3>Baúl real <small>${p.stash.length}</small></h3><p>Todos los objetos que tienes guardados.</p></div></div>${pieceStrip(p,"stash",true,{arrastrar:false})}
  ${editing?editorTools():""}
- <div class="route-register-panel"><h3>Registrar objeto</h3><p class="quiet">Solo objetos que ya tienes en el juego.</p><label class="searchbox">${icon("search")}<input id="route-register-search" data-route-inventory-search type="search" value="${esc(routeRegisterQuery)}" placeholder="Nombre en castellano o inglés…" autocomplete="off" aria-label="Buscar objeto para registrar"></label><div id="route-register-results" class="route-shop-results" aria-live="polite">${routeRegisterResults()}</div></div></div>`;
+ <div class="route-register-panel"><h3>Registrar objeto</h3><p class="quiet">Solo objetos que ya tienes en el juego.</p><label class="search-field"><span class="filter-label">Buscar objeto para registrar</span><span class="searchbox">${icon("search")}<input id="route-register-search" data-route-inventory-search type="search" value="${esc(routeRegisterQuery)}" placeholder="Nombre en castellano o inglés…" autocomplete="off"></span></label><div id="route-register-results" class="route-shop-results" aria-live="polite">${routeRegisterResults()}</div></div></div>`;
 }
 function routeCounter(p,key,label){
  const max=partida.limites[key],canAdvance=Number.isInteger(p[key])&&p[key]<max;
- return `<div class="route-counter"><label class="field">${sectionLabel(label)}<input type="number" min="1" max="${max}" data-run="${key}" value="${p[key]??""}"></label><button class="outline route-counter-plus" data-route-increment="${key}" aria-label="Aumentar ${label.toLowerCase()} en uno" ${canAdvance?"":"disabled"}>+1</button></div>`;
+ return `<div class="route-counter">${runNumberField(p,key,label)}<button class="outline route-counter-plus" data-route-increment="${key}" aria-label="Aumentar ${label.toLowerCase()} en uno" ${canAdvance?"":"disabled"}>+1</button></div>`;
 }
 function routeAdvance(key){
  if(!routeActive(run)||!Object.hasOwn(partida.limites,key)||!Number.isInteger(run[key])||run[key]>=partida.limites[key])return;
@@ -1890,6 +1908,7 @@ function routeAdvance(key){
 }
 function routeGuideHtml(p){
  const {plan,branch,choices}=routePlan(p),matches=routeMatches(p,plan),active=routeActive(p),acquired=matches.filter(t=>t.owned).length,covered=matches.filter(t=>t.alternative).length,auto=automaticRouteBranch(p);
+ const tienda=active?routeOfferResults(p):null;
  const quickNav=active?`<div class="route-jumps" role="group" aria-label="Accesos de la ruta"><button class="outline" data-route-scroll="real">Mi inventario</button><button class="outline" data-route-scroll="shop">Ofertas (${routeOffers.length})</button><button class="outline" data-route-scroll="buy">Qué buscar</button><button class="outline" data-route-scroll="graph">Sinergias</button></div>`:"";
  const routeChoice=options(Object.entries(routeGuide.branches).map(([k,label])=>[k,k==="auto"?`${label} · ${routeBranchName(auto)}`:label]),p.route?.branch||"auto");
  return `<div class="panel route-state"><div class="panel-head"><div><div class="eyebrow">${active?"RUTA ACTIVA":"VISTA DE LA GUÍA"} · STELLE</div><h2>${esc(plan.title)}</h2><p>${p.capacity} huecos · ${acquired} de ${matches.length} piezas conseguidas</p></div>${active?`<button class="text-btn danger" data-route-action="stop">Dejar de seguir</button>`:`<button class="primary" data-route-action="follow" ${run.hero!==routeGuide.hero?"disabled":""}>Seguir esta ruta ${icon("arrow")}</button>`}</div>
@@ -1899,7 +1918,7 @@ function routeGuideHtml(p){
  <div class="panel route-tables"><div class="panel-head route-recommended-head"><div><h2>Mesa recomendada</h2><p>${routeBranchName(branch)===plan.title?"":esc(routeBranchName(branch))}</p></div>${active?`<button class="outline" data-route-action="organize" ${!p.board.length&&!p.stash.length?"disabled":""}>Organizar lo que tengo</button>`:""}</div>${routePurchaseList(p,plan).length?`<p class="route-next-buy"><strong>Primera prioridad:</strong> ${esc(routeCard(routePurchaseList(p,plan)[0].key).es)} <button class="text-btn" data-route-scroll="buy">Ver alternativas</button></p>`:""}${routeBoard(p,matches)}<div class="route-legend"><span class="owned">En mesa</span><span class="stash">En baúl</span><span class="upgrade">Por mejorar</span><span class="missing">Por conseguir</span>${covered?'<span class="covered">Alternativa disponible</span>':""}</div>
 
  <div class="panel-head route-real-head"><h2 id="route-real-title" tabindex="-1">${run.hero===routeGuide.hero?"Mi mesa real":"Mesa de ejemplo"}</h2><button class="outline" data-act="goMesa">Editar mi mesa</button></div>${p.board.length?routeBoard(p,null,active):`<p class="quiet">No hay objetos en la mesa · ${p.capacity} huecos libres.</p>`}${active?(selected?.zone==="board"&&selectedPiece(p)?editorTools():'<p class="quiet">Selecciona un objeto de tu mesa o baúl para moverlo o mejorarlo.</p>')+routeInventoryHtml(p):""}${routeRoadmap(p,branch)}</div>
- ${active?`<div class="panel route-shop"><div class="panel-head"><div><h2 id="route-shop-title" tabindex="-1">Me ofrecen estos objetos</h2><p>Selecciona hasta ${ruta.limiteOfertas} ofertas y su rareza. No conocemos los precios ni el oro de tu partida.</p></div>${routeOffers.length?`<button class="text-btn" data-route-action="clearOffers">Limpiar ofertas</button>`:""}</div><label class="searchbox">${icon("search")}<input id="route-search" type="search" placeholder="Buscar carta de la tienda…" value="${esc(routeQuery)}" autocomplete="off" aria-label="Buscar carta de la tienda"></label><div class="route-store-count" role="status">${routeOffers.length} de ${ruta.limiteOfertas} ofertas anotadas</div><div id="route-shop-results" class="route-shop-results">${routeOfferResults(p)}</div>${routeOfferList(p,plan)}${routePreviewHtml(p)}</div>`:""}
+ ${active?`<div class="panel route-shop"><div class="panel-head"><div><h2 id="route-shop-title" tabindex="-1">Me ofrecen estos objetos</h2><p>Selecciona hasta ${ruta.limiteOfertas} ofertas y su rareza. No conocemos los precios ni el oro de tu partida.</p></div>${routeOffers.length?`<button class="text-btn" data-route-action="clearOffers">Limpiar ofertas</button>`:""}</div><label class="search-field"><span class="filter-label">Buscar carta de la tienda</span><span class="searchbox">${icon("search")}<input id="route-search" type="search" placeholder="Buscar carta de la tienda…" value="${esc(routeQuery)}" autocomplete="off"></span></label><div class="route-store-count" role="status">${routeOffers.length} de ${ruta.limiteOfertas} ofertas anotadas</div><p id="route-shop-status" class="route-store-count" role="status">${esc(tienda.status)}</p><div id="route-shop-results" class="route-shop-results">${tienda.html}</div>${routeOfferList(p,plan)}${routePreviewHtml(p)}</div>`:""}
  <div class="panel" id="route-buy-list"><div class="panel-head"><div><h2 id="route-buy-title" tabindex="-1">Qué buscar en la tienda</h2><p>Prioridad editorial de compra y sustitutos para esta etapa.</p></div></div>${routeNeedList(p,plan)}</div>
  <div class="route-bottom-grid"><div class="panel"><h2>Prioridad de mejoras</h2>${routeUpgradesHtml(p,plan)}</div><div class="panel"><h2>Próximas compras</h2>${routeReservesHtml(p,plan)}</div></div>
  <div class="panel"><div class="panel-head"><div><h2>Habilidades al subir nivel</h2><p>Opciones de vuelo, prisa, escudo y crítico según la rama.</p></div></div>${routeSkillsHtml(p,branch)}</div>
@@ -1961,7 +1980,7 @@ function routeChange(el){
 function routeSearch(el){
  if(el.id==="route-register-search"){routeRegisterQuery=el.value;const results=$("#route-register-results");results.innerHTML=routeRegisterResults();paintArt(results);return true;}
  if(el.id!=="route-search")return false;
- routeQuery=el.value;const results=$("#route-shop-results");results.innerHTML=routeOfferResults(run);paintArt(results);return true;
+ routeQuery=el.value;const results=$("#route-shop-results"),tienda=routeOfferResults(run);results.innerHTML=tienda.html;$("#route-shop-status").textContent=tienda.status;paintArt(results);return true;
 }
 
 // composicion/inicio.js
@@ -1972,7 +1991,7 @@ function go(view){if(location.hash==="#"+view)renderView();else location.hash=vi
 function renderView(){
  const view=currentView();cerrarDialogo();
  for(const v of knownViews){
-  const section=document.getElementById(v),link=document.querySelector(`[data-nav="${v}"]`);
+  const section=document.getElementById(v),link=document.querySelector(`nav [data-nav="${v}"]`);
   section.hidden=v!==view;
   if(v===view)link.setAttribute("aria-current","page");
   else{link.removeAttribute("aria-current");section.replaceChildren();}
@@ -2012,13 +2031,37 @@ function deleteAll(){
  if(!window.confirm("¿Borrar de este navegador la partida, el objetivo, la ruta y todas tus builds guardadas? Esta acción no se puede deshacer. Exporta tus datos antes si quieres conservarlos."))return;
  return mutacionUi(()=>{if(resultado(sistema.borrarTodo({confirmado:true}))){selected=null;picking=null;previewId=null;previewRun=null;cerrarDialogo();resetRouteUi();runEditor();notice("Datos locales borrados.");}});
 }
-function updateRunField(el,capturado=el.value){
+function mensajeErrorCampo(campo,r){
+ if(["huecos_invalidos","temperatura_invalida"].includes(r.codigo)&&campo==="capacity")return r.mensaje;
+ if(!["partida_invalida","datos_invalidos"].includes(r.codigo))return "";
+ const maximo=partida.limites[campo];
+ if(campo==="capacity")return `Huecos: introduce un número entero entre 1 y ${maximo}.`;
+ if(campo==="day"||campo==="level")return `${campo==="day"?"Día":"Nivel"}: introduce un número entero entre 1 y ${maximo} o déjalo vacío.`;
+ if(campo==="name")return `El nombre admite hasta ${maximo} caracteres.`;
+ if(campo==="notes")return `Las notas admiten hasta ${maximo} caracteres.`;
+ return r.mensaje;
+}
+function errorCampo(el,mensaje){
+ const error=$(`#run-${el.dataset.run}-error`);
+ if(mensaje)el.setAttribute?.("aria-invalid","true");else el.removeAttribute?.("aria-invalid");
+ if(error)error.textContent=mensaje;
+}
+function updateRunField(el,capturado=el.value,badInput=Boolean(el.validity?.badInput)){
  const k=el.dataset.run;let val=capturado;
- if(["day","level","capacity"].includes(k))val=val===""?null:Number(val);
+ if(["day","level","capacity"].includes(k)){
+  if(badInput){errorCampo(el,mensajeErrorCampo(k,{codigo:"datos_invalidos"}));return;}
+  val=val===""?null:Number(val);
+ }
  if(k==="name")val=val.trim()||"Mi partida";
- if(!editarPartida("dato",{campo:k,valor:val},false)){el.value=run[k]??"";el.setAttribute?.("aria-invalid","true");return;}
- el.removeAttribute?.("aria-invalid");if(k==="hero"&&!run.route)resetRouteUi();
- if(currentView()==="rutas"){rutasView();$(`#rutas [data-run="${k}"]`)?.focus({preventScroll:true});}else if(k==="capacity"||k==="hero")runEditor();else el.value=val??"";
+ const r=sistema.editar({accion:"dato",datos:{campo:k,valor:val}});
+ const mensaje=r.ok?"":mensajeErrorCampo(k,r);
+ if(mensaje){errorCampo(el,mensaje);return;}
+ errorCampo(el,"");
+ if(!resultado(r)){el.value=run[k]??"";return;}
+ if(k==="hero"&&!run.route)resetRouteUi();
+ if(currentView()==="rutas"){rutasView();$(`#rutas [data-run="${k}"]`)?.focus({preventScroll:true});}
+ else if(k==="capacity"||k==="hero"){runEditor();$(`#mesa [data-run="${k}"]`)?.focus({preventScroll:true});}
+ else el.value=val??"";
 }
 const actions={
  clear(){prepararSelector(picking);catalog();},
@@ -2062,7 +2105,7 @@ function guardaClick(d){
 }
 function procesarClick(el,d){
  if("nav" in d){
-  const wasPicking=Boolean(picking);picking=null;
+  const wasPicking=Boolean(picking);picking=null;pickPosition=null;
   if(d.nav==="catalogo"&&wasPicking&&currentView()==="catalogo")catalog();
   if(d.nav==="builds"){previewId=null;if(currentView()==="builds")buildsView();}
   return;
@@ -2096,8 +2139,9 @@ function procesarClick(el,d){
  if("nudge" in d)nudge(Number(d.nudge));
 }
 document.addEventListener("click",e=>{
- const el=e.target.closest("button,a[data-nav]");if(!el||el.disabled)return;
+ const el=e.target.closest("button,a[data-nav],a[data-skip]");if(!el||el.disabled)return;
  const d={...el.dataset};
+ if("skip" in d){e.preventDefault();$("#contenido").scrollIntoView({block:"start"});$("#contenido").focus({preventScroll:true});return;}
  if(guardaClick(d))mutacionUi(()=>procesarClick(el,d));else procesarClick(el,d);
 });
 document.addEventListener("input",e=>{if(e.target.id==="buscar")applyFilter("q",e.target.value);else if(currentView()==="rutas")routeSearch(e.target);});
@@ -2109,7 +2153,7 @@ document.addEventListener("change",async e=>{
  if(currentView()==="rutas"&&routeChange(el))return;
  if(el.matches("[data-filter]"))applyFilter(el.dataset.filter,el.type==="checkbox"?el.checked:el.value);
  else if(el.id==="detalle-enc"){if(cambiarFicha({ench:el.value}))drawDetail();$("#detalle-enc")?.focus();}
- else if(el.dataset.run){const valor=el.value;mutacionUi(()=>updateRunField(el,valor));}
+ else if(el.dataset.run){const valor=el.value,badInput=Boolean(el.validity?.badInput);mutacionUi(()=>updateRunField(el,valor,badInput));}
  else if(el.id==="file-import"&&el.files[0]){
   const f=el.files[0],intencion=capturarIntencion();
   try{if(f.size>2_000_000)throw Error();const obj=JSON.parse(await f.text());if(obj.formato!=="banco-mesa-1"||!validateRun(obj.mesa))throw Error();await mutacionUi(()=>replaceCurrent(obj.mesa),intencion);}

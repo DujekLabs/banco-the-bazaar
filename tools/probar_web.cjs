@@ -460,12 +460,12 @@ test("una alternativa nueva de menor rareza no desplaza la mejor copia",()=>{
 });
 test("la tienda distingue los objetivos y sus alternativas y no modifica la partida",()=>{
  const run=app("rutas");
- const r=run(`(()=>{routeClick({routeAction:'follow'});const html=routeOfferResults(run),before=JSON.stringify(run);routeClick({routeOfferAdd:routeCard('orni').id});return [html.includes('Alternativa a'),html.includes(routeCard('orni').id),routeOffers.length,JSON.stringify(run)===before];})()`);
+ const r=run(`(()=>{routeClick({routeAction:'follow'});const html=routeOfferResults(run).html,before=JSON.stringify(run);routeClick({routeOfferAdd:routeCard('orni').id});return [html.includes('Alternativa a'),html.includes(routeCard('orni').id),routeOffers.length,JSON.stringify(run)===before];})()`);
  assert.deepEqual(Array.from(r),[true,true,1,true]);
 });
 test("la capacidad máxima de ofertas tiene un único dueño y no permite desbordamiento",()=>{
  const run=app("rutas");
- const r=run(`(()=>{routeClick({routeAction:'follow'});for(let i=0;i<ruta.limiteOfertas+1;i++)routeClick({routeOfferAdd:routeCard('disc').id});const rejected=ruta.oferta({accion:'añadir',id:routeCard('disc').id});return [routeOffers.length===ruta.limiteOfertas,!rejected.ok,routeOfferResults(run).includes('disabled')];})()`);
+ const r=run(`(()=>{routeClick({routeAction:'follow'});for(let i=0;i<ruta.limiteOfertas+1;i++)routeClick({routeOfferAdd:routeCard('disc').id});const rejected=ruta.oferta({accion:'añadir',id:routeCard('disc').id});return [routeOffers.length===ruta.limiteOfertas,!rejected.ok,routeOfferResults(run).html.includes('disabled')];})()`);
  assert.deepEqual(Array.from(r),[true,true,true]);
 });
 
@@ -578,7 +578,7 @@ test("subir rareza y mover en ruta conserva identidad y encantamiento",()=>{
 });
 test("el buscador de inventario y el de ofertas mantienen propósitos separados",()=>{
  const run=app("rutas");
- const r=run(`(()=>{routeClick({routeAction:'follow'});routeSearch({id:'route-register-search',value:'Freefall Simulator'});routeSearch({id:'route-search',value:'Clockwork Disc'});return [routeRegisterResults().includes('data-route-register'),routeRegisterResults().includes(routeCard('sim').id),!routeRegisterResults().includes('data-route-offer-add'),routeOfferResults(run).includes(routeCard('disc').id),routeOffers.length,run.board.length];})()`);
+ const r=run(`(()=>{routeClick({routeAction:'follow'});routeSearch({id:'route-register-search',value:'Freefall Simulator'});routeSearch({id:'route-search',value:'Clockwork Disc'});return [routeRegisterResults().includes('data-route-register'),routeRegisterResults().includes(routeCard('sim').id),!routeRegisterResults().includes('data-route-offer-add'),routeOfferResults(run).html.includes(routeCard('disc').id),routeOffers.length,run.board.length];})()`);
  assert.deepEqual(Array.from(r),[true,true,true,true,0,0]);
 });
 test("no se inventa un día o nivel desconocido al pulsar avanzar",()=>{
@@ -993,4 +993,164 @@ test("E-03: subir rareza conserva encantamiento y salta una variante no disponib
  return [b.validarVariante(null),b.validarVariante({...pieza,tier:'Plata'}),p.siguienteRareza({pieza}),p.siguienteRareza({pieza:{...pieza,ench:''}})];
  })()`);
  assert.deepEqual(Array.from(res),[false,false,'Oro','Plata']);
+});
+
+
+// E-04: contratos de controles y accesibilidad; no sustituyen al navegador real.
+test("E-04 ACC-002: los bordes de controles superan 3:1 sobre fondos de reposo y estados",()=>{
+ const estilos=fs.readFileSync(path.join(__dirname,"../app/estilos.css"),"utf8");
+ const juego=fs.readFileSync(path.join(__dirname,"../app/juego.css"),"utf8");
+ const rutas=fs.readFileSync(path.join(__dirname,"../app/rutas.css"),"utf8");
+ const borde=estilos.match(/--control-edge:(#[a-f0-9]{6})/i)[1];
+ const luminancia=h=>[0,2,4].map(i=>parseInt(h.slice(i+1,i+3),16)/255).reduce((s,c,i)=>s+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
+ const contraste=(a,b)=>{const [claro,oscuro]=[luminancia(a),luminancia(b)].sort((x,y)=>y-x);return (claro+.05)/(oscuro+.05);};
+ for(const fondo of ["#1c181f","#231e27","#141118","#1b171e","#302832","#221c25","#332835","#28565b","#67402b","#513824","#3b2e38","#42343e","#211c24","#2f2731","#684830"]){
+  assert.ok(contraste(borde,fondo)>=3,`contraste ${borde} / ${fondo}`);
+ }
+ assert.match(estilos,/\.field input,\.field select,\.field textarea,\.sort select\{border:1px solid var\(--control-edge\)/);
+ assert.match(estilos,/\.searchbox\{[^}]*border:1px solid var\(--control-edge\)/);
+ assert.match(estilos,/\.outline,\.icon-btn\{[^}]*border:1px solid var\(--control-edge\)/);
+ assert.match(estilos,/\.slot\{[^}]*border:1px dashed var\(--control-edge\)/);
+ assert.match(juego,/\.hero-options label\s*\{[^}]*border:1px solid var\(--control-edge\)/);
+ assert.match(rutas,/\.route-shop-result\{[^}]*border:1px solid var\(--control-edge\)/);
+ assert.ok(contraste("#ffb1a3","#231e27")>=4.5,"texto de error junto al campo");
+ assert.ok(contraste("#f1dec3","#231e27")>=4.5,"texto del aviso persistente");
+});
+test("E-04 ACC-003: filtro radio nativo conserva estado visible además del color",()=>{
+ const ejecutar=app("catalogo"),css=fs.readFileSync(path.join(__dirname,"../app/juego.css"),"utf8");
+ const html=ejecutar(`cambiarFiltros({hero:'Stelle'});filterHtml()`);
+ assert.match(html,/type="radio" name="heroe" data-filter="hero" value="Stelle" checked/);
+ assert.match(css,/\.hero-options input\s*\{[^}]*position:static;[^}]*opacity:1/);
+});
+test("E-04 ACC-008: solo los huecos libres son botones; las cartas conservan destino de arrastre",()=>{
+ const ejecutar=app("mesa");const r=ejecutar(`(()=>{
+  const p={...emptyRun(),board:[{...piece(data.cartas.find(c=>c.size===2)),start:0}]};
+  return {editable:boardHtml(p,true),lectura:boardHtml(p,false)};
+ })()`);
+ assert.equal([...r.editable.matchAll(/<button class="slot"/g)].length,2);
+ assert.doesNotMatch(r.editable,/<button class="slot"[^>]+aria-label="Hueco [12]"/);
+ assert.match(r.editable,/<span class="slot"[^>]+aria-hidden="true"/);
+ assert.match(r.editable,/<button draggable="true" class="board-card[^>]+data-pos="0"/);
+ assert.doesNotMatch(r.lectura,/<button class="slot"/);
+});
+test("E-04 ACC-009: arrastrar a una carta ocupada mantiene el intercambio",()=>{
+ const ejecutar=app("mesa");const r=ejecutar(`(()=>{
+  const id=routeCard('disc').id,primera=editarPartida('añadir',{id,zona:'board',posicion:0},false).adquirida.key;
+  const segunda=editarPartida('añadir',{id,zona:'board',posicion:1},false).adquirida.key;
+  emitirDocumento('dragstart',{target:{closest:()=>({dataset:{piece:primera,zone:'board'}})},dataTransfer:{setData(){}}});
+  emitirDocumento('drop',{target:{closest:s=>s==='[data-pos]'?{dataset:{pos:'1'}}:null},preventDefault(){}});
+  return [run.board.find(o=>o.key===primera).start,run.board.find(o=>o.key===segunda).start,run.board.length,drag];
+ })()`);
+ assert.deepEqual(Array.from(r),[1,0,2,null]);
+});
+test("E-04 ACC-011: buscar una oferta actualiza el estado de resultados y el estado vacío sin redibujar el campo",()=>{
+ const ejecutar=app("rutas");const r=ejecutar(`(()=>{
+  routeClick({routeAction:'follow'});const panel=$('#rutas').innerHTML;
+  const campo=$('#route-search');campo.focus=()=>{throw Error('el buscador ya tiene foco')};
+  routeSearch({id:'route-search',value:'Clockwork Disc'});const resultado=routeOfferResults(run),estado=$('#route-shop-status').textContent;
+  routeSearch({id:'route-search',value:'zzzzz sin ninguna carta'});
+  return {panel,html:resultado.html,estado,vacio:$('#route-shop-status').textContent,sinCartas:$('#route-shop-results').innerHTML};
+ })()`);
+ assert.match(r.panel,/id="route-shop-status"[^>]*role="status"/);
+ assert.match(r.html,/data-route-offer-add=/);
+ assert.match(r.estado,/\d+ resultado/);
+ assert.equal(r.vacio,"No hay cartas que coincidan.");assert.equal(r.sinCartas,"");
+});
+test("E-04 ACC-012: los tres buscadores y ordenación conservan etiquetas visibles",()=>{
+ const ejecutar=app("rutas");const [catalogoHtml,rutaHtml]=ejecutar(`(()=>{
+  catalog();routeClick({routeAction:'follow'});return [$('#catalogo').innerHTML,$('#rutas').innerHTML];
+ })()`);
+ assert.match(catalogoHtml,/<label class="search-field"><span class="filter-label">Buscar por nombre, etiqueta o efecto<\/span>[^]*?<input[^>]*id="buscar"/);
+ assert.match(catalogoHtml,/<label class="sort"><span>Orden del catálogo<\/span><select data-filter="sort"/);
+ assert.match(rutaHtml,/<label class="search-field"><span class="filter-label">Buscar carta de la tienda<\/span>[^]*?<input[^>]*id="route-search"/);
+ assert.match(rutaHtml,/<label class="search-field"><span class="filter-label">Buscar objeto para registrar<\/span>[^]*?<input[^>]*id="route-register-search"/);
+ const estilos=fs.readFileSync(path.join(__dirname,"../app/estilos.css"),"utf8");assert.doesNotMatch(estilos,/\.sort span\{display:none/);
+});
+test("E-04 ACC-013: día inválido muestra su error asociado, conserva el intento y permite corregirlo",()=>{
+ const ejecutar=app("mesa");const r=ejecutar(`(()=>{
+  const html=$('#mesa').innerHTML,el={dataset:{run:'day'},value:'100',attrs:{},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]}};
+  updateRunField(el);const fallido={value:el.value,invalid:el.attrs['aria-invalid'],mensaje:$('#run-day-error').textContent,day:run.day,guardado:localStorage.getItem('banco-the-bazaar-v1-mesa')};
+  el.value='6';updateRunField(el);return {html,fallido,corregido:{invalid:el.attrs['aria-invalid'],mensaje:$('#run-day-error').textContent,day:run.day}};
+ })()`);
+ assert.match(r.html,/<label class="filter-label" for="run-day">Día<\/label>/);
+ assert.match(r.html,/id="run-day"[^>]*aria-describedby="run-day-error"/);
+ assert.match(r.html,/id="run-day-error"[^>]*role="alert"/);
+ assert.equal(r.fallido.value,"100");assert.equal(r.fallido.invalid,"true");assert.match(r.fallido.mensaje,/Día.*entre 1 y 99/);
+ assert.equal(r.fallido.day,1);assert.equal(r.fallido.guardado,null);
+ assert.equal(r.corregido.invalid,undefined);assert.equal(r.corregido.mensaje,"");assert.equal(r.corregido.day,6);
+});
+test("E-04 ACC-013: una capacidad inválida en Rutas conserva tablero y explica qué liberar",()=>{
+ const ejecutar=app("rutas");const r=ejecutar(`(()=>{
+  routeClick({routeAction:'follow'});editarPartida('añadir',{id:routeCard('disc').id,zona:'board',posicion:3},false);
+  const el={dataset:{run:'capacity'},value:'3',attrs:{},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]}};
+  updateRunField(el);return {html:$('#rutas').innerHTML,value:el.value,invalid:el.attrs['aria-invalid'],mensaje:$('#run-capacity-error').textContent,capacity:run.capacity,start:run.board[0].start};
+ })()`);
+ assert.match(r.html,/id="run-capacity"[^>]*aria-describedby="run-capacity-error"/);assert.equal(r.value,"3");
+ assert.equal(r.invalid,"true");assert.match(r.mensaje,/Libera los huecos/);assert.equal(r.capacity,4);assert.equal(r.start,3);
+});
+test("E-04 ACC-013: fallo de almacenamiento no marca inválido un dato correcto y sí muestra recuperación",()=>{
+ const ejecutar=app("mesa");const r=ejecutar(`(()=>{
+  const el={dataset:{run:'day'},value:'2',attrs:{},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]}};
+  localStorage.setItem=()=>{throw Error('cuota')};updateRunField(el);
+  return {value:el.value,invalid:el.attrs['aria-invalid'],mensaje:$('#run-day-error').textContent,visible:!$('#estado-guardado').hidden,ayuda:$('#estado-guardado').innerHTML,day:run.day};
+ })()`);
+ assert.equal(r.value,1);assert.equal(r.invalid,undefined);assert.equal(r.mensaje,"");assert.equal(r.day,1);
+ assert.equal(r.visible,true);assert.match(r.ayuda,/role="alert"/);assert.match(r.ayuda,/Recargar datos guardados/);
+});
+test("E-04 UI-007: logo y Catálogo salen del selector incluso cuando ya se está en #catalogo",()=>{
+ const ejecutar=app("catalogo"),html=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");
+ assert.match(html,/class="brand" data-nav="catalogo" aria-label="Banco de The Bazaar, inicio"/);
+ assert.match(html,/<nav[^>]*><a href="#catalogo" data-nav="catalogo"/);
+ const r=ejecutar(`(()=>{
+  const salida=()=>{picking='board';pickPosition=2;catalog();const antes=$('#catalogo').innerHTML.includes('Elige un objeto para la mesa');
+  emitirDocumento('click',{target:{closest:()=>({dataset:{nav:'catalogo'}})}});return [antes,picking,pickPosition,$('#catalogo').innerHTML.includes('Elige un objeto para la mesa')];};
+  return [salida(),salida(),location.hash];
+ })()`);
+ assert.deepEqual(JSON.parse(JSON.stringify(r)),[[true,null,null,false],[true,null,null,false],"#catalogo"]);
+});
+test("E-04 UI-007: flechas en mesa describen destinos reales y no escriben al calcularlos",()=>{
+ const ejecutar=app("mesa");const r=ejecutar(`(()=>{
+  const id=routeCard('disc').id,o=editarPartida('añadir',{id,zona:'board',posicion:0},false).adquirida;
+  selected={zone:'board',key:o.key};const antes=localStorage.getItem('banco-the-bazaar-v1-mesa'),n=sistema.traza().length,html=editorTools();
+  const sinEfecto=antes===localStorage.getItem('banco-the-bazaar-v1-mesa')&&n===sistema.traza().length;
+  nudge(-1);const enOrigen=run.board[0].start;nudge(1);return {html,sinEfecto,enOrigen,despues:run.board[0].start,clave:run.board[0].key===o.key};
+ })()`);
+ assert.match(r.html,/data-nudge="-1"[^>]*disabled/);assert.doesNotMatch(r.html,/data-nudge="1"[^>]*disabled/);
+ assert.equal(r.sinEfecto,true);assert.equal(r.enOrigen,0);assert.equal(r.despues,1);assert.equal(r.clave,true);
+});
+test("E-04 UI-007: flechas en el baúl de Rutas respetan sus extremos y su orden",()=>{
+ const ejecutar=app("rutas");const r=ejecutar(`(()=>{
+  routeClick({routeAction:'follow'});const id=routeCard('disc').id,a=editarPartida('añadir',{id,zona:'stash'},false).adquirida.key;
+  const b=editarPartida('añadir',{id,zona:'stash'},false).adquirida.key;selected={zone:'stash',key:a};const antes=editorTools();
+  nudge(1);return {antes,despues:editorTools(),orden:run.stash.map(o=>o.key).join()===b+','+a};
+ })()`);
+ assert.match(r.antes,/data-nudge="-1"[^>]*disabled/);assert.doesNotMatch(r.antes,/data-nudge="1"[^>]*disabled/);
+ assert.doesNotMatch(r.despues,/data-nudge="-1"[^>]*disabled/);assert.match(r.despues,/data-nudge="1"[^>]*disabled/);assert.equal(r.orden,true);
+});
+test("E-04 UI-020: cambiar héroe anuncia antes sus consecuencias y conserva inventario y objetivo",()=>{
+ const ejecutar=app("rutas");const r=ejecutar(`(()=>{
+  routeClick({routeAction:'follow'});editarPartida('añadir',{id:routeCard('disc').id,zona:'board',posicion:0},false);
+  resultado(sistema.fijarObjetivo({instantanea:run}));routeClick({routeOfferAdd:routeCard('orni').id});
+  location.hash='#mesa';renderView();const html=$('#mesa').innerHTML,previo=JSON.stringify([run.board,run.stash,run.skills,run.goal]);
+  updateRunField({dataset:{run:'hero'},value:'Jules'});return {html,final:$('#mesa').innerHTML,igual:JSON.stringify([run.board,run.stash,run.skills,run.goal])===previo,ruta:run.route??null,ofertas:routeOffers.length};
+ })()`);
+ assert.match(r.html,/aria-describedby="run-hero-error hero-change-help"/);assert.match(r.html,/Si cambias de héroe[^<]*se descartarán las ofertas/);
+ assert.doesNotMatch(r.final,/id="hero-change-help"/);assert.equal(r.igual,true);assert.equal(r.ruta,null);assert.equal(r.ofertas,0);
+});
+
+test("E-04 ACC-013: la edición en espera conserva la validez del valor capturado antes del Web Lock",()=>{
+ let ejecutarPendiente;const locks={request(_nombre,_opciones,ejecutar){ejecutarPendiente=ejecutar;return Promise.resolve()}};
+ const ejecutar=app("mesa",{},"fuentes",{locks});
+ ejecutar(`globalThis.entrada={dataset:{run:'day'},value:'',validity:{badInput:true},attrs:{},matches:()=>false,setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]}};emitirDocumento('change',{target:entrada});entrada.validity.badInput=false`);
+ assert.equal(typeof ejecutarPendiente,"function");ejecutarPendiente();
+ assert.equal(ejecutar(`run.day`),1);assert.equal(ejecutar(`entrada.attrs['aria-invalid']`),"true");assert.match(ejecutar(`$('#run-day-error').textContent`),/Día.*entre 1 y 99/);
+});
+test("E-04 ACC-008: saltar al contenido conserva la vista y lleva el foco a su región principal",()=>{
+ const ejecutar=app("rutas"),html=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");assert.match(html,/<a class="skip" data-skip href="#contenido">/);
+ const r=ejecutar(`(()=>{
+  const acciones=[];$('#contenido').scrollIntoView=()=>acciones.push('scroll');$('#contenido').focus=()=>acciones.push('focus');
+  emitirDocumento('click',{target:{closest:()=>({dataset:{skip:''}})},preventDefault(){acciones.push('sin hashchange')}});
+  return {acciones,hash:location.hash,vista:currentView()};
+ })()`);
+ assert.deepEqual(Array.from(r.acciones),['sin hashchange','scroll','focus']);assert.equal(r.hash,"#rutas");assert.equal(r.vista,"rutas");
 });
