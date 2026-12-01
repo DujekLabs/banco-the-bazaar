@@ -31,7 +31,7 @@ const require=relative=>cargar(resolver("composicion/entorno.js",relative));
 
 def actualizar_aplicacion():
     js=ensamblar()
-    (APP/"aplicacion.js").write_text(js,encoding="utf-8")
+    (APP/"aplicacion.js").write_text(js,encoding="utf-8",newline="\n")
     css=b"".join((APP/n).read_bytes() for n in ("estilos.css","juego.css","rutas.css"))
     v=hashlib.sha256(js.encode()+css).hexdigest()[:8]
     p=ROOT/"index.html"
@@ -39,7 +39,7 @@ def actualizar_aplicacion():
     html=re.sub(r'<script defer src="app/[^"]+"></script>\n?', "", html)
     html=re.sub(r'(href="app/[^"?]+)\?v=[^"]+',rf'\g<1>?v={v}',html)
     html=html.replace("</head>",f'<script defer src="app/aplicacion.js?v={v}"></script>\n</head>')
-    p.write_text(html,encoding="utf-8")
+    p.write_text(html,encoding="utf-8",newline="\n")
     return v
 
 if __name__=="__main__":
