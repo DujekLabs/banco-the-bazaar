@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const {createRequire}=require("node:module");
+const {createHash}=require("node:crypto");
 
 function app(view=null,initial={},formato='fuentes',opciones={}) {
   const storage=initial instanceof Map?initial:new Map(Object.entries(initial)),nodes=new Map(),eventos=new Map(),eventosDocumento=new Map();
@@ -392,9 +393,88 @@ test("el bundle que abre index.html inicia las cuatro vistas sin variables de do
   assert.deepEqual(Array.from(r.slice(1)),["undefined","undefined","undefined"]);
  }
 });
-test("el HTML autónomo arranca con las imágenes incrustadas",{skip:!fs.existsSync(path.join(__dirname,"..","Banco-The-Bazaar.html"))},()=>{
- const ejecutar=app("rutas",{},"portatil");
- assert.match(ejecutar(`document.getElementById("rutas").innerHTML`),/Mesa recomendada/);
+const raiz=path.join(__dirname,"..");
+const leerBytes=nombre=>fs.readFileSync(path.join(raiz,nombre));
+const leerTexto=nombre=>leerBytes(nombre).toString("utf8");
+const huella=bytes=>createHash("sha256").update(bytes).digest("hex");
+const hojas=["app/estilos.css","app/juego.css","app/rutas.css"];
+
+test("las cuatro referencias del índice identifican exactamente el bundle y los estilos generados",()=>{
+ const index=leerTexto("index.html");
+ const recursos=[...index.matchAll(/(?:href|src)="(app\/[^"?]+)\?v=([a-f0-9]{8})"/g)];
+ assert.deepEqual(recursos.map(r=>r[1]),[...hojas,"app/aplicacion.js"]);
+ const version=huella(Buffer.concat([leerBytes("app/aplicacion.js"),...hojas.map(leerBytes)])).slice(0,8);
+ assert.deepEqual([...new Set(recursos.map(r=>r[2]))],[version]);
+});
+test("las imágenes del banco corresponden a su huella de extracción",()=>{
+ const banco=JSON.parse(leerTexto("banco/catalogo-es.json"));
+ for(const {imagen,fuente_arte} of banco.cartas){
+  assert.equal(huella(leerBytes("banco/"+imagen)),fuente_arte.sha256_webp,imagen);
+ }
+});
+test("el HTML autónomo arranca sus cuatro vistas con imágenes incrustadas",()=>{
+ assert.ok(fs.existsSync(path.join(raiz,"Banco-The-Bazaar.html")),"Genera antes el HTML autónomo: python tools/preparar_web.py --portatil Banco-The-Bazaar.html");
+ for(const [view,label] of [["catalogo","Catálogo"],["mesa","Mi mesa"],["builds","Builds"],["rutas","Mesa recomendada"]]){
+  const ejecutar=app(view,{},"portatil");
+  assert.ok(ejecutar(`document.getElementById('${view}').innerHTML`).includes(label),view);
+ }
+});
+function separarDatosEnsamblados(script){
+ const prefijo="module.exports = ",inicio=script.indexOf(prefijo),fin=script.indexOf(";\n",inicio);
+ assert.ok(inicio>=0&&fin>inicio,"Falta el lote de datos ensamblado");
+ return {datos:JSON.parse(script.slice(inicio+prefijo.length,fin)),logica:script.slice(0,inicio)+script.slice(fin)};
+}
+test("el HTML autónomo contiene los datos, lógica y estilos de esta candidata, no otra versión",()=>{
+ const html=leerTexto("Banco-The-Bazaar.html"),web=leerTexto("index.html");
+ const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)],estilos=[...html.matchAll(/<style>([\s\S]*?)<\/style>/g)];
+ assert.equal(scripts.length,1);assert.equal(estilos.length,hojas.length);
+ const contenido=texto=>texto.replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>|<link rel="stylesheet"[^>]*>/g,"").replace(/\s+</g,"<").trim();
+ assert.equal(huella(contenido(html)),huella(contenido(web)),"HTML base distinto");
+ const portatil=separarDatosEnsamblados(scripts[0][1]),normal=separarDatosEnsamblados(leerTexto("app/aplicacion.js"));
+ assert.equal(huella(portatil.logica),huella(normal.logica.replaceAll("</script","<\\/script")),"Lógica JS distinta");
+ assert.deepEqual([portatil.datos.version,portatil.datos.fecha,portatil.datos.cartas.length],[normal.datos.version,normal.datos.fecha,normal.datos.cartas.length]);
+ for(const [i,{img,...ficha}] of portatil.datos.cartas.entries()){
+  const {img:referencia,...original}=normal.datos.cartas[i];assert.deepEqual(ficha,original);
+  const marca="data:image/webp;base64,";assert.ok(img.startsWith(marca),ficha.id);
+  const bytes=Buffer.from(img.slice(marca.length),"base64");assert.equal(bytes.subarray(0,4).toString(),"RIFF",referencia);assert.equal(bytes.subarray(8,12).toString(),"WEBP",referencia);
+ }
+ for(const [i,hoja] of hojas.entries()){
+  const esperado=leerTexto(hoja).replace(/url\((interfaz\/[a-z0-9-]+\.webp)\)/g,(_,recurso)=>`url(data:image/webp;base64,${leerBytes("app/"+recurso).toString("base64")})`);
+  assert.equal(huella(estilos[i][1]),huella(esperado),hoja);
+  assert.doesNotMatch(estilos[i][1],/url\((?!data:)/);
+ }
+});
+test("ordenar por tamaño conserva el orden alfabético de cartas del mismo tamaño",()=>{
+ const ejecutar=app();const r=ejecutar(`(()=>{
+  consulta.actualizar({cambios:{sort:'size'}});
+  const items=['Hang Glider','Headset','Freefall Simulator','Clockwork Disc'].map(n=>byEnglish.get(n));
+  return consulta.ordenar({items,q:[],usage:new Map()}).map(c=>c.en);
+ })()`);
+ assert.deepEqual(Array.from(r),["Headset","Clockwork Disc","Freefall Simulator","Hang Glider"]);
+});
+test("la lectura de uso adyacente no incluye armas alejadas ni cartas pasivas",()=>{
+ const ejecutar=app();const r=ejecutar(`(()=>{
+  const carta=(id,tags,efectos)=>({id,size:1,tags,tiers:{Bronce:{efectos,segundos:1}},ench:{}});
+  const arma=id=>carta(id,['Weapon'],[['Active','Hace 1 de daño']]);
+  const lector=crearLectura({fichas:[arma('izquierda'),arma('lejos'),carta('centro',[],[['Passive','Cuando usas un arma adyacente, gana 1 de daño']]),carta('pasiva',['Weapon'],[['Passive','Gana 1 de daño']])]});
+  const instancia=(key,start)=>({key,id:key,tier:'Bronce',ench:'',start});
+  const board=[instancia('izquierda',0),instancia('centro',1),instancia('pasiva',2),instancia('lejos',4)];
+  return lector.boardRelations({board,skills:[],hero:'Stelle',sockets:{}}).filter(r=>r.kind==='use').flatMap(r=>r.from.map(o=>o.key));
+ })()`);
+ assert.deepEqual(Array.from(r),["izquierda"]);
+});
+test("la temperatura recorre sus cuatro estados y no admite huecos fuera de la mesa",()=>{
+ const ejecutar=app();const r=ejecutar(`(()=>{
+  sistema.editar({accion:'dato',datos:{campo:'hero',valor:'Jules'}});const estados=[];
+  for(let i=0;i<4;i++){const res=sistema.editar({accion:'temperatura',datos:{posicion:0}});estados.push(res.ok?res.mesa.sockets[0]??'':res.codigo);}
+  const invalida=sistema.editar({accion:'temperatura',datos:{posicion:4}});
+  return [estados,invalida.codigo,Object.keys(sistema.consultar().sockets)];
+ })()`);
+ assert.deepEqual(JSON.parse(JSON.stringify(r)),[["frío","calor","?",""],"temperatura_invalida",[]]);
+});
+test("una acción de partida desconocida se rechaza sin modificar el estado",()=>{
+ const ejecutar=app();const r=ejecutar(`(()=>{const antes=JSON.stringify(sistema.consultar()),res=sistema.editar({accion:'sin_accion',datos:{}});return [res.ok,res.codigo,JSON.stringify(sistema.consultar())===antes];})()`);
+ assert.deepEqual(Array.from(r),[false,"accion_desconocida",true]);
 });
 
 test("cambiar la rareza de una oferta invalida la propuesta anterior",()=>{

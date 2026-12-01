@@ -1,0 +1,80 @@
+name: Candidata web
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Obtener la candidata sin credenciales persistentes
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.11.1'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.10'
+      - name: Aislar las dependencias de compilacion y pruebas
+        run: |
+          python -m venv "$RUNNER_TEMP/bazaar-venv"
+          echo "$RUNNER_TEMP/bazaar-venv/bin" >> "$GITHUB_PATH"
+      - name: Instalar las dependencias fijadas
+        run: |
+          python -m pip install --requirement tools/requirements-portatil.txt --requirement tools/requirements-navegador.txt
+          python -m pip check
+      - name: Generar los artefactos y verificar su reproducibilidad
+        run: |
+          python tools/preparar_web.py --portatil Banco-The-Bazaar.html
+          test -s Banco-The-Bazaar.html
+          git diff --exit-code -- index.html app/datos.js app/aplicacion.js
+      - name: Ejecutar todas las pruebas Node, incluida la web autonoma
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test --test-reporter=tap --experimental-test-coverage tools/probar_web.cjs | tee "$RUNNER_TEMP/bazaar-tests.tap"
+          grep -Eq '^# skipped 0$' "$RUNNER_TEMP/bazaar-tests.tap"
+      - name: Instalar el navegador de pruebas
+        run: python -m playwright install --with-deps chromium
+      - name: Abrir y verificar la web y el portatil en Chromium
+        run: python tools/tests/navegador.py --capturas "$RUNNER_TEMP/bazaar-capturas"
+      - name: Preparar exactamente los archivos verificados (sin publicar)
+        run: |
+          destino="$RUNNER_TEMP/bazaar-candidata"
+          mkdir -p "$destino/pages/app" "$destino/pages/banco"
+          cp index.html .nojekyll "$destino/pages/"
+          cp app/aplicacion.js app/estilos.css app/juego.css app/rutas.css "$destino/pages/app/"
+          cp -r app/interfaz "$destino/pages/app/"
+          cp -r banco/imagenes "$destino/pages/banco/"
+          cp Banco-The-Bazaar.html "$destino/"
+          git rev-parse HEAD > "$destino/commit.txt"
+          cd "$destino"
+          find pages -type f -print0 | sort -z | xargs -0 sha256sum > huellas.sha256
+          sha256sum Banco-The-Bazaar.html >> huellas.sha256
+          sha256sum --check huellas.sha256
+      - name: Conservar candidata y huellas
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: banco-web-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/bazaar-candidata/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - name: Conservar evidencia de las pruebas
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: banco-pruebas-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/bazaar-tests.tap
+            ${{ runner.temp }}/bazaar-capturas/
+          if-no-files-found: ignore
+          retention-days: 7

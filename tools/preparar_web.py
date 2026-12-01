@@ -46,7 +46,7 @@ def script(datos):
 def escribir(ruta, contenido):
     ruta.parent.mkdir(parents=True, exist_ok=True)
     temporal = ruta.with_suffix(ruta.suffix + ".tmp")
-    temporal.write_text(contenido, encoding="utf-8")
+    temporal.write_text(contenido, encoding="utf-8", newline="\n")
     temporal.replace(ruta)
 
 def actualizar(datos):
