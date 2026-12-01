@@ -26,7 +26,7 @@ La aplicación web no usa paquetes JavaScript de terceros. La generación normal
 | pyee | 13.0.1 | Dependencia de Playwright |
 | typing-extensions | 4.16.0 | Dependencia transitiva de Playwright |
 
-La versión de Chromium se obtiene con el instalador oficial de la versión fijada de Playwright. El sistema operativo de CI y sus bibliotecas de sistema corresponden al runner administrado `ubuntu-latest`; no se pretende fijar todos los paquetes del sistema operativo. Las acciones de GitHub se fijan a commits de sus repositorios oficiales:
+La versión de Chromium se obtiene con el instalador oficial de la versión fijada de Playwright. El sistema operativo de CI y sus bibliotecas de sistema corresponden al runner administrado `ubuntu-24.04`, compatible con Python 3.12.10 según el manifiesto oficial de actions/python-versions; no se pretende fijar todos los paquetes del sistema operativo. Las acciones de GitHub se fijan a commits de sus repositorios oficiales:
 
 | Acción | Commit fijado |
 |---|---|
