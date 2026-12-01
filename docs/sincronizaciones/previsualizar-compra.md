@@ -12,3 +12,5 @@ La oferta es una copia adquirida, no una mejora automática de otra. Las ofertas
 Contrato: `PrevisualizarCompra` proyecta los candidatos a Ruta, recibe intenciones, pide a Partida preparar la compra y la colocación y conserva una propuesta validada con revisión del origen. `ConfirmarCompra` vuelve a validar la revisión y Partida, guarda antes de aplicar; solo después comunica éxito y retira la oferta. `CancelarPropuesta` no altera las posesiones. Todas las acciones de cada petición comparten un identificador de flujo. Un fallo de persistencia devuelve un error nombrado y conserva el estado anterior.
 
 Implementación en [sistema.cjs](../../app/sincronizaciones/sistema.cjs), acciones previsualizar y aceptar.
+
+E-03: `previsualizarCompra` declara el resultado de preparar la compra (`cuando`), la consulta de etapa y alternativa (`donde`) y la preparación de la distribución (`entonces`). `aceptar` valida vigencia, oferta y propuesta antes de guardar. Las acciones de UI que escriben usan el bloqueo de origen descrito en Guardar build; el núcleo de los conceptos no conoce Web Locks.

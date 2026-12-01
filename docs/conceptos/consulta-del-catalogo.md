@@ -31,3 +31,5 @@ Al abrir el selector desde un hueco de la mesa, la disponibilidad de espacio se 
 - [Preparar consulta](../sincronizaciones/preparar-consulta.md)
 - [Abrir selector](../sincronizaciones/abrir-selector.md)
 - [Mostrar variante](../sincronizaciones/mostrar-variante.md)
+
+**Reinicio y observación (E-03).** `actualizar` aplica los cambios y, cuando se solicita, reinicia todos los filtros en esa misma acción. Abrir selector o limpiar mientras se elige usa el héroe y zona proyectados de Partida. En esta fase de migración se observan campos desconocidos, tipos de filtro que no corresponden al valor inicial y páginas no enteras/positivas; se conserva el comportamiento anterior sin añadir validaciones bloqueantes. La traza guarda nombres de campos/códigos, nunca los valores.

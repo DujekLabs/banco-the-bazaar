@@ -3,7 +3,7 @@ const knownViews=["catalogo","mesa","builds","rutas"];
 function currentView(){const v=location.hash.slice(1).split("/")[0];return knownViews.includes(v)?v:"catalogo";}
 function go(view){if(location.hash==="#"+view)renderView();else location.hash=view;}
 function renderView(){
- const view=currentView();if($("#ficha").open)$("#ficha").close();
+ const view=currentView();cerrarDialogo();
  for(const v of knownViews){
   const section=document.getElementById(v),link=document.querySelector(`[data-nav="${v}"]`);
   section.hidden=v!==view;
@@ -13,13 +13,12 @@ function renderView(){
  if(view==="catalogo")catalog();else if(view==="mesa")runEditor();else if(view==="builds")buildsView();else rutasView();
  renderEstadoGuardado();window.scrollTo(0,0);
 }
-function resetFilters(){cambiarFiltros(defaults);}
 function applyFilter(k,val){
  const cambios={[k]:val,page:1,skillPage:1};
  if(k==="kind"&&val==="Habilidad"){cambios.size="";$('[data-filter="size"]').value="";if(filters.sort==="size"){cambios.sort="featured";$('[data-filter="sort"]').value="featured";}}
  cambiarFiltros(cambios);updateResults();
 }
-function beginPicker(zone,pos=null){picking=zone;pickPosition=pos;resetFilters();cambiarFiltros({kind:zone==="skills"?"Habilidad":"Objeto",hero:run.hero});go("catalogo");requestAnimationFrame(()=>$("#buscar")?.focus({preventScroll:true}));}
+function beginPicker(zone,pos=null){picking=zone;pickPosition=pos;prepararSelector(zone);go("catalogo");requestAnimationFrame(()=>$("#buscar")?.focus({preventScroll:true}));}
 function exportRun(){
  const blob=new Blob([JSON.stringify({formato:"banco-mesa-1",mesa:run},null,2)],{type:"application/json"});
  const a=document.createElement("a"),url=URL.createObjectURL(blob);
@@ -40,11 +39,14 @@ function reiniciarVistaGuardada(){selected=null;picking=null;previewId=null;prev
 function recargarDatos(){const r=sistema.inicializar();refrescarDatos();reiniciarVistaGuardada();if(!r.ok)notice(r.mensaje);else notice("Datos guardados recargados.");}
 function recuperarDatos(){
  if(!window.confirm("¿Continuar con los datos compatibles? Se reemplazarán los originales incompatibles. Descárgalos primero si quieres conservarlos. Las builds válidas se mantienen; si la mesa no se puede recuperar, se iniciará una nueva."))return;
- if(resultado(sistema.recuperar({confirmado:true}))){reiniciarVistaGuardada();notice("Datos compatibles recuperados. Ya puedes guardar de nuevo.");}
+ return mutacionUi(()=>{if(resultado(sistema.recuperar({confirmado:true}))){reiniciarVistaGuardada();notice("Datos compatibles recuperados. Ya puedes guardar de nuevo.");}});
 }
-function deleteAll(){if(!window.confirm("¿Borrar de este navegador la partida, el objetivo, la ruta y todas tus builds guardadas? Esta acción no se puede deshacer. Exporta tus datos antes si quieres conservarlos."))return;if(resultado(sistema.borrarTodo({confirmado:true}))){selected=null;picking=null;previewId=null;previewRun=null;sistema.flujo("cerrar ficha",paso=>paso("Ficha de carta","cerrar",()=>ficha.cerrar()));detail=null;routePending=null;routeQuery="";routeRegisterQuery="";resetFilters();runEditor();notice("Datos locales borrados.");}}
-function updateRunField(el){
- const k=el.dataset.run;let val=el.value;
+function deleteAll(){
+ if(!window.confirm("¿Borrar de este navegador la partida, el objetivo, la ruta y todas tus builds guardadas? Esta acción no se puede deshacer. Exporta tus datos antes si quieres conservarlos."))return;
+ return mutacionUi(()=>{if(resultado(sistema.borrarTodo({confirmado:true}))){selected=null;picking=null;previewId=null;previewRun=null;cerrarDialogo();resetRouteUi();runEditor();notice("Datos locales borrados.");}});
+}
+function updateRunField(el,capturado=el.value){
+ const k=el.dataset.run;let val=capturado;
  if(["day","level","capacity"].includes(k))val=val===""?null:Number(val);
  if(k==="name")val=val.trim()||"Mi partida";
  if(!editarPartida("dato",{campo:k,valor:val},false)){el.value=run[k]??"";el.setAttribute?.("aria-invalid","true");return;}
@@ -52,9 +54,9 @@ function updateRunField(el){
  if(currentView()==="rutas"){rutasView();$(`#rutas [data-run="${k}"]`)?.focus({preventScroll:true});}else if(k==="capacity"||k==="hero")runEditor();else el.value=val??"";
 }
 const actions={
- clear(){resetFilters();if(picking){cambiarFiltros({kind:picking==="skills"?"Habilidad":"Objeto",hero:run.hero});}catalog();},
+ clear(){prepararSelector(picking);catalog();},
  filterToggle(){mobileFilters=!mobileFilters;$("#filters").classList.toggle("opened",mobileFilters);$(".filter-toggle").setAttribute("aria-expanded",mobileFilters);},
- close(){ $("#ficha").close();},
+ close:cerrarDialogo,
  allBuilds(){previewId=null;buildsView();},
  goMesa(){picking=null;go("mesa");},
  goRoutes(){picking=null;go("rutas");},
@@ -65,15 +67,33 @@ const actions={
  newRun(){replaceCurrent({...emptyRun(),hero:run.hero});},
  upgradePiece:upgradeSelected,
  editPiece(){const o=selectedPiece();if(o)openCard(o.id,{...selected});},
- applyPiece(){const ctx=detail.context;if(!ctx)return;if(!editarPartida("editar",{...ctx,tier:detail.tier,ench:detail.ench}))return;$("#ficha").close();if(currentView()==="rutas")rutasView();},
- removePiece(){const o=selectedPiece();if(!o||!window.confirm(`¿Quitar ${cards.get(o.id).es} de tu partida? No se moverá al baúl.`))return;const {zone,key}=selected;if(editarPartida("quitar",{zone,key},false)){selected=null;redrawInventory();}},
+ applyPiece(){const ctx=detail?.context;if(!ctx)return;if(!editarPartida("editar",{...ctx,tier:detail.tier,ench:detail.ench},true,true))return;cerrarDialogo();if(currentView()==="rutas")rutasView();},
+ removePiece(){const o=selectedPiece();if(!o||!window.confirm(`¿Quitar ${cards.get(o.id).es} de tu partida? No se moverá al baúl.`))return;const {zone,key}=selected;return mutacionUi(()=>{if(editarPartida("quitar",{zone,key},false)){selected=null;redrawInventory();}});},
  saveBuild(){if(stashBuild(run))notice(`Build guardada: ${run.name}.`);},
  export:exportRun,exportAll,exportOriginales,recargarDatos,recuperarDatos,deleteAll,
  import(){ $("#file-import").click();}
 };
-document.addEventListener("click",e=>{
- const el=e.target.closest("button,a[data-nav]");if(!el||el.disabled)return;
- const d=el.dataset;
+// Las mutaciones del mismo origen se serializan. Las peticiones que dependían de una
+// ficha, selección o propuesta sustituida mientras esperaban no se ejecutan a ciegas.
+const {serializarEscritura}=require("../sincronizaciones/guardado.cjs");
+function capturarIntencion(){return [run,selected,detail,picking,pickPosition,previewRun,routePending,routePreviewMode,currentView()];}
+function mutacionUi(accion,intencion=capturarIntencion()){
+ const ejecutar=()=>{
+  if(!capturarIntencion().every((valor,i)=>valor===intencion[i])){notice("La partida o selección ha cambiado. Repite la acción.");return;}
+  return accion();
+ };
+ try{
+  const r=serializarEscritura({locks:globalThis.navigator?.locks,ejecutar});
+  return r?.catch?r.catch(()=>notice("No se pudo obtener el bloqueo de guardado. Vuelve a intentarlo.")):r;
+ }catch{notice("No se pudo completar la escritura. Vuelve a intentarlo.");}
+}
+const accionesGuardadas=new Set(["useBuild","goalFromBuild","newRun","upgradePiece","applyPiece","saveBuild","recargarDatos"]);
+function guardaClick(d){
+ return accionesGuardadas.has(d.act)||"add" in d||"socket" in d||"transfer" in d||"nudge" in d||
+  "pos" in d&&!("piece" in d)&&currentView()==="mesa"&&selected&&selected.zone!=="skills"||
+  "routeIncrement" in d||"routePivot" in d||"routeConfirm" in d||["follow","stop"].includes(d.routeAction);
+}
+function procesarClick(el,d){
  if("nav" in d){
   const wasPicking=Boolean(picking);picking=null;
   if(d.nav==="catalogo"&&wasPicking&&currentView()==="catalogo")catalog();
@@ -81,18 +101,12 @@ document.addEventListener("click",e=>{
   return;
  }
  if("graphFocus" in d){focusGraph(el);return;}
- if("fichaTier" in d){openCard(d.card,null,{tier:d.fichaTier,ench:d.fichaEnch||""},true);return;}
  if("act" in d){actions[d.act]?.();return;}
  if(currentView()==="rutas"&&routeClick(d))return;
  if("slide" in d){slide=(slide+Number(d.slide)+originals.length)%originals.length;$("#escaparate").innerHTML=heroHtml();paintArt($("#escaparate"));return;}
  if("preview" in d){previewId=d.preview;go("builds");return;}
  if("kind" in d){applyFilter("kind",d.kind);return;}
- if("card" in d){
-  openCard(d.card);
-  if("goalIndex" in d){const o=run.goal.pieces[Number(d.goalIndex)];cambiarFicha({tier:o.tier,ench:o.ench});drawDetail();}
-  if("routeTier" in d){cambiarFicha({tier:d.routeTier,ench:d.routeEnch||"",soloConsulta:true});drawDetail();}
-  return;
- }
+ if("card" in d){openCardFromDataset(d);return;}
  if("tier" in d){if(cambiarFicha({tier:d.tier}))drawDetail();document.querySelector(`[data-tier="${d.tier}"]`)?.focus();return;}
  if("add" in d){addCard(d.add);return;}
  if("page" in d){
@@ -104,10 +118,7 @@ document.addEventListener("click",e=>{
  if("picker" in d){beginPicker(d.picker);return;}
  if("locate" in d){selectMesaPiece(d.location,d.locate,true);return;}
  if("piece" in d){
-  if(currentView()==="builds"){
-   const o=previewRun?.[d.zone]?.find(o=>o.key===d.piece);
-   if(o){openCard(o.id);cambiarFicha({tier:o.tier,ench:o.ench});drawDetail();}return;
-  }
+  if(currentView()==="builds"){openCardFromDataset(d);return;}
   selectMesaPiece(d.zone,d.piece);return;
  }
  if("pos" in d&&currentView()==="mesa"){
@@ -116,16 +127,25 @@ document.addEventListener("click",e=>{
  if("socket" in d){editarPartida("temperatura",{posicion:Number(d.socket)});return;}
  if("transfer" in d){movePiece(selected,d.transfer);return;}
  if("nudge" in d)nudge(Number(d.nudge));
+}
+document.addEventListener("click",e=>{
+ const el=e.target.closest("button,a[data-nav]");if(!el||el.disabled)return;
+ const d={...el.dataset};
+ if(guardaClick(d))mutacionUi(()=>procesarClick(el,d));else procesarClick(el,d);
 });
 document.addEventListener("input",e=>{if(e.target.id==="buscar")applyFilter("q",e.target.value);else if(currentView()==="rutas")routeSearch(e.target);});
 document.addEventListener("change",async e=>{
  const el=e.target;
+ if(currentView()==="rutas"&&["route-branch","route-variant"].includes(el.id)){
+  const entrada={id:el.id,value:el.value,dataset:{...el.dataset}};mutacionUi(()=>routeChange(entrada));return;
+ }
  if(currentView()==="rutas"&&routeChange(el))return;
  if(el.matches("[data-filter]"))applyFilter(el.dataset.filter,el.type==="checkbox"?el.checked:el.value);
  else if(el.id==="detalle-enc"){if(cambiarFicha({ench:el.value}))drawDetail();$("#detalle-enc")?.focus();}
- else if(el.dataset.run)updateRunField(el);
+ else if(el.dataset.run){const valor=el.value;mutacionUi(()=>updateRunField(el,valor));}
  else if(el.id==="file-import"&&el.files[0]){
-  try{const f=el.files[0];if(f.size>2_000_000)throw Error();const obj=JSON.parse(await f.text());if(obj.formato!=="banco-mesa-1"||!validateRun(obj.mesa))throw Error();replaceCurrent(obj.mesa);}
+  const f=el.files[0],intencion=capturarIntencion();
+  try{if(f.size>2_000_000)throw Error();const obj=JSON.parse(await f.text());if(obj.formato!=="banco-mesa-1"||!validateRun(obj.mesa))throw Error();await mutacionUi(()=>replaceCurrent(obj.mesa),intencion);}
   catch{notice("No se pudo importar. Selecciona un JSON exportado por Banco de The Bazaar.");}el.value="";
  }
 });
@@ -133,14 +153,16 @@ document.addEventListener("dragstart",e=>{const b=e.target.closest('[draggable="
 document.addEventListener("dragover",e=>{if(drag&&e.target.closest("[data-pos],[data-dropzone]"))e.preventDefault();});
 document.addEventListener("drop",e=>{
  const slot=e.target.closest("[data-pos]"),box=e.target.closest("[data-dropzone]");if(!drag||(!slot&&!box))return;e.preventDefault();
- if(slot)movePiece(drag,"board",Number(slot.dataset.pos));else if(box.dataset.dropzone==="stash"){const k=e.target.closest("[data-piece]")?.dataset.piece;const pos=run.stash.findIndex(o=>o.key===k);movePiece(drag,"stash",pos<0?null:pos);}
- drag=null;
+ const source={...drag};drag=null;
+ if(slot){const pos=Number(slot.dataset.pos);mutacionUi(()=>movePiece(source,"board",pos));}
+ else if(box.dataset.dropzone==="stash"){const k=e.target.closest("[data-piece]")?.dataset.piece,pos=run.stash.findIndex(o=>o.key===k);mutacionUi(()=>movePiece(source,"stash",pos<0?null:pos));}
 });
 document.addEventListener("dragend",()=>{drag=null;});
 document.addEventListener("keydown",e=>{
  if(e.key==="/"&&currentView()==="catalogo"&&!$("#ficha").open&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)){e.preventDefault();$("#buscar").focus();}
 });
-$("#ficha").addEventListener("click",e=>{if(e.target===$("#ficha")){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}});
+$("#ficha").addEventListener("click",e=>{if(e.target===$("#ficha")){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)cerrarDialogo();}});
+$("#ficha").addEventListener("close",()=>{if(!$("#ficha").open)cerrarDialogo();});
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 $("#version").textContent="Datos del juego · "+new Intl.DateTimeFormat("es-ES",{dateStyle:"long",timeZone:"UTC"}).format(new Date(data.fecha+"T00:00:00Z"));
 window.addEventListener("hashchange",renderView);

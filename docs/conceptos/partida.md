@@ -40,3 +40,5 @@ La selección pertenece a [Ruta de build](ruta-de-build.md) y se combina con Par
 - [Comparar objetivo](../sincronizaciones/comparar-objetivo.md)
 - [Seguir ruta](../sincronizaciones/seguir-ruta.md)
 - [Previsualizar compra](../sincronizaciones/previsualizar-compra.md)
+
+**Validación (E-03).** Partida conserva su comprobación de zona y huecos; delega la regla pura de variante en la proyección inmutable suministrada al construirla. Los límites de nombre, notas, día, nivel y capacidad salen de `partida.limites` y la interfaz los utiliza. Subir rareza conserva el encantamiento, seleccionando la siguiente variante compatible. Los rechazos ya existentes se registran solo por código en la traza temporal; no se añade bloqueo de entradas ni se cambian firmas de tipos del dominio en esta fase.

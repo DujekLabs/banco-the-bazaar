@@ -58,4 +58,10 @@ function crearGuardado({storage}){
  }
  return {cargar,marcarRecuperacion,marcarBorradoParcial:()=>{bloqueo="borrado_parcial";},estado,verificar,guardar,borrar,originales:()=>clonar(originales),esClave:key=>key===null||claves.some(clave=>prefijo+clave===key)};
 }
-module.exports={crearGuardado};
+// En navegadores con Web Locks, cada petición de escritura usa el mismo bloqueo de origen.
+// La verificación de obsolescencia del guardado sigue siendo necesaria dentro del bloqueo.
+function serializarEscritura({locks,ejecutar}){
+ if(typeof locks?.request!=="function")return ejecutar();
+ return locks.request(prefijo+"escrituras",{mode:"exclusive"},ejecutar);
+}
+module.exports={crearGuardado,serializarEscritura};

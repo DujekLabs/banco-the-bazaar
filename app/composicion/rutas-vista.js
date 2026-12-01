@@ -3,7 +3,7 @@
 let routeQuery="",routeRegisterQuery="",routePending=null,routePreviewMode="arrange";
 const routeOfferFull=()=>routeOffers.length>=ruta.limiteOfertas;
 const routeActive=p=>p.hero===routeGuide.hero&&p.route?.id===routeGuide.id;
-function resetRouteUi(){changeOffer({accion:"limpiar"});routeQuery="";routeRegisterQuery="";routePending=null;}
+function resetRouteUi(){routeQuery="";routeRegisterQuery="";routePending=null;}
 function routeCardAttrs(id,tier,ench=""){return `data-card="${esc(id)}" data-route-tier="${esc(tier)}" data-route-ench="${esc(ench)}"`;}
 function routeChip(key){const c=routeCard(key);return `<button class="route-chip" ${routeCardAttrs(c.id,c.base)}>${thumbArt(c,c.base)}<span>${esc(c.es)} <small>${c.size} h.</small></span></button>`;}
 function routeOfferButton(id,cls="text-btn"){
@@ -45,7 +45,7 @@ function routeBoard(p,targets=null,real=false){
  return `<div class="route-board-scroll"><div class="route-board-grid" style="--cap:${p.capacity}">${slots}${tiles}<div class="route-slot-labels">${labels}</div></div></div>`;
 }
 function routeMesaSummary(p){
- if(p.hero!==routeGuide.hero)return "";
+ if(p.hero!==routeGuide.hero||!ruta.estadoGuia.compatible)return "";
  if(!routeActive(p))return `<div class="route-mesa-banner"><div><strong>¿Quieres una guía durante la partida?</strong><p>Ruta de Stelle: Despegue y aterrizaje.</p></div><button class="outline" data-act="goRoutes">Ver ruta ${icon("arrow")}</button></div>`;
  const {plan,branch}=routePlan(p),missing=routePurchaseList(p,plan),acquired=plan.order.length-missing.length;
  return `<div class="route-mesa-banner"><div><small>RUTA ACTIVA · ${esc(routeBranchName(branch))}</small><strong>${esc(plan.title)}</strong><p>${acquired}/${plan.order.length} piezas conseguidas${missing.length?` · Buscar: ${esc(routeCard(missing[0].key).es)}`:" · Revisa las mejoras"}</p></div><button class="primary" data-act="goRoutes">Continuar ruta ${icon("arrow")}</button></div>`;
@@ -179,8 +179,9 @@ function routeGuideHtml(p){
 }
 function rutasView(){
  const el=$("#rutas"),compatible=run.hero===routeGuide.hero,p=compatible?run:{...emptyRun(),capacity:run.capacity};
+ if(!ruta.estadoGuia.compatible){el.innerHTML='<div class="page-head"><h1>Despegue y aterrizaje</h1></div><div class="panel"><h2>Guía pendiente de revisar</h2><p>El banco de cartas actual no es compatible con los objetos, habilidades o tamaños de esta guía. Puedes seguir utilizando tu mesa y el catálogo.</p></div>';return;}
  if(routePending&&routePending.base!==JSON.stringify(run))routePending=null;
- el.innerHTML=`<div class="page-head"><div><div class="eyebrow"><span class="rule"></span> GUÍA DE PARTIDA</div><h1>Despegue y aterrizaje</h1><p>Stelle · Sigue una ruta de compra desde el primer objeto hasta la mesa final.</p></div></div>${!compatible?`<div class="pick-banner">Esta es una guía de Stelle. Tu partida es de ${esc(run.hero)}; puedes consultarla, pero no seguirla desde ese héroe.</div>`:""}${routeGuideHtml(p)}`;
+ el.innerHTML=`<div class="page-head"><div><div class="eyebrow"><span class="rule"></span> GUÍA DE PARTIDA</div><h1>Despegue y aterrizaje</h1><p>Stelle · Sigue una ruta de compra desde el primer objeto hasta la mesa final.</p></div></div>${ruta.estadoGuia.versionDistinta?'<div class="pick-banner">Guía de otra versión del banco. Los identificadores y tamaños son compatibles, pero los consejos podrían requerir revisión.</div>':""}${!compatible?`<div class="pick-banner">Esta es una guía de Stelle. Tu partida es de ${esc(run.hero)}; puedes consultarla, pero no seguirla desde ese héroe.</div>`:""}${routeGuideHtml(p)}`;
  paintArt(el);
 }
 function routeRefresh(focusSearch=false){rutasView();if(focusSearch)$("#route-search")?.focus();}
@@ -209,7 +210,7 @@ function routeClick(d){
  }
  if("routePivot" in d){routeSetBranch(d.routePivot);return true;}
  if("routeSkill" in d){if(routeActive(run)&&routeGuide.skills.some(s=>s.id===d.routeSkill)&&!run.skills.some(o=>o.id===d.routeSkill))routeOpenRegister(d.routeSkill);return true;}
- if("routeEdit" in d){const o=run[d.routeZone]?.find(v=>v.key===d.routeEdit);if(o)openCard(o.id,{zone:d.routeZone,key:o.key});return true;}
+ if("routeEdit" in d){openCardFromDataset(d);return true;}
  if("routeOfferAdd" in d){
   const c=cards.get(d.routeOfferAdd);if(routeActive(run)&&c?.tipo==="Objeto"&&!routeOfferFull()){if(!changeOffer({accion:"añadir",id:c.id}))return true;routeQuery="";routePending=null;routeRefresh(true);$(".route-shop")?.scrollIntoView({block:"start"});}return true;
  }

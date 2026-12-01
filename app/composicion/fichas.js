@@ -1,7 +1,7 @@
 "use strict";
 
 function rarityFor(c) {
-  return ficha.rareza(c,filters.tier);
+  return sistema.resolverVariante({origen:{id:c.id}}).variante.tier;
 }
 
 function nativeArt(c,tier,lazy=true) {
@@ -61,7 +61,7 @@ previewTip.setAttribute("role","tooltip");
 previewTip.hidden=true;
 document.body.append(previewTip);
 let tipAnchor=null,tipOpenTimer,tipCloseTimer;
-const tipSelector="button[data-card],button[data-piece]";
+const tipSelector="button[data-card],button[data-piece],button[data-route-edit]";
 function closeTip() {
   clearTimeout(tipOpenTimer);
   clearTimeout(tipCloseTimer);
@@ -72,16 +72,11 @@ function closeTip() {
 function showTip(anchor) {
   closeTip();
   if(!anchor.isConnected||$("#ficha").open)return;
-  const d=anchor.dataset;
-  let variant;
-  if(d.fichaTier!==undefined)variant={id:d.card,tier:d.fichaTier,ench:d.fichaEnch||""};
-  if(d.routeTier!==undefined)variant={id:d.card,tier:d.routeTier,ench:d.routeEnch||""};
-  if(d.goalIndex!==undefined)variant=run.goal?.pieces[Number(d.goalIndex)];
-  if(d.piece)variant=(currentView()==="builds"?previewRun:run)?.[d.zone]?.find(o=>o.key===d.piece);
-  const c=cards.get(variant?.id||d.card);
-  if(!c)return;
+  const consulta=solicitudFicha(anchor.dataset),resuelta=sistema.resolverVariante(consulta);
+  if(!resuelta.ok)return;
+  const variant=resuelta.variante,c=cards.get(variant.id);
   tipAnchor=anchor;
-  previewTip.innerHTML=gamePanel(c,variant?.tier||rarityFor(c),variant?.ench);
+  previewTip.innerHTML=gamePanel(c,variant.tier,variant.ench);
   previewTip.hidden=false;
   previewTip.scrollTop=0;
   anchor.setAttribute("aria-describedby",previewTip.id);
@@ -125,13 +120,27 @@ window.addEventListener("resize",closeTip);
 window.addEventListener("hashchange",closeTip);
 window.addEventListener("scroll",e=>{if(!previewTip.contains(e.target instanceof Node?e.target:null))closeTip();},true);
 
-function openCard(id,context=null,variante=null,soloConsulta=false){
- closeTip();
- const c=cards.get(id);if(!c)return;
- const obj=context?run[context.zone]?.find(v=>v.key===context.key):variante;
- if(context&&!obj)return;
- if(!abrirFicha(c,context,obj,soloConsulta))return; drawDetail();
+// Los atributos de un disparador se traducen una vez a una petición de consulta.
+// La resolución del banco y la instancia concreta se comparten entre tooltip y diálogo.
+function solicitudFicha(d){
+ const origen={id:d.card};let mesa=run;
+ if(d.routeEdit!==undefined)origen.contexto={zone:d.routeZone,key:d.routeEdit};
+ else if(d.piece!==undefined){origen.pieza={zone:d.zone,key:d.piece};if(typeof currentView==="function"&&currentView()==="builds")mesa=previewRun;}
+ else if(d.goalIndex!==undefined)origen.indiceObjetivo=Number(d.goalIndex);
+ else if(d.fichaTier!==undefined||d.routeTier!==undefined){
+  origen.variante={tier:d.fichaTier??d.routeTier,ench:d.fichaEnch??d.routeEnch??""};origen.soloConsulta=true;
+ }
+ return {origen,mesa};
+}
+function abrirFichaVisible({origen,mesa}){
+ closeTip();if(!abrirFicha(origen,mesa))return;drawDetail();
  if(!$("#ficha").open)$("#ficha").showModal();
+}
+function openCard(id,contexto=null,variante=null,soloConsulta=false){abrirFichaVisible({origen:{id,contexto,variante,soloConsulta},mesa:run});}
+function openCardFromDataset(d){abrirFichaVisible(solicitudFicha(d));}
+function cerrarDialogo(){
+ if(detail){sistema.cerrarFicha();detail=null;}
+ const dialog=$("#ficha");if(dialog.open)dialog.close();
 }
 function detailActions(c){
  if(detail.routeInspect)return `<button class="outline" data-act="close">Cerrar ficha</button>`;

@@ -6,24 +6,25 @@ const vm = require("node:vm");
 const {createRequire}=require("node:module");
 
 function app(view=null,initial={},formato='fuentes',opciones={}) {
-  const storage=initial instanceof Map?initial:new Map(Object.entries(initial)),nodes=new Map(),eventos=new Map();
+  const storage=initial instanceof Map?initial:new Map(Object.entries(initial)),nodes=new Map(),eventos=new Map(),eventosDocumento=new Map();
   const node=selector=>{if(!nodes.has(selector))nodes.set(selector,{innerHTML:"",open:false,hidden:false,dataset:{},style:{},
     setAttribute(){},removeAttribute(){},replaceChildren(){this.innerHTML="";},querySelectorAll(){return[];},
-    addEventListener(){},closest(){return this;},scrollIntoView(){},focus(){},classList:{add(){},remove(){},toggle(){}},close(){this.open=false;},showModal(){this.open=true;}});return nodes.get(selector);};
+    addEventListener(tipo,fn){this.eventos??=new Map();this.eventos.set(tipo,fn);},querySelector(s){return node(selector+' '+s);},closest(){return this;},scrollIntoView(){},focus(){},classList:{add(){},remove(){},toggle(){}},close(){this.open=false;this.eventos?.get('close')?.();},showModal(){this.open=true;}});return nodes.get(selector);};
   const context = vm.createContext({
     localStorage: { getItem: key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key) },
     structuredClone,require:createRequire(path.join(__dirname,"..","app","composicion","entorno.js")),
     document: {
-      createElement: () => ({ setAttribute() {} }),
+      createElement: () => ({style:{},setAttribute(){},getBoundingClientRect(){return {width:120,height:80};}}),
       body: { append() {} },
-      addEventListener() {},
+      addEventListener(tipo,fn){const lista=eventosDocumento.get(tipo)||[];lista.push(fn);eventosDocumento.set(tipo,lista);},
       querySelector: node,
       getElementById: id=>node('#'+id),
       querySelectorAll:()=>[],
     },
-    addEventListener(tipo,fn){eventos.set(tipo,fn);},emitirEvento:(tipo,evento)=>eventos.get(tipo)?.(evento),scrollTo(){},location:{hash:view?"#"+view:"#catalogo"},setTimeout:()=>0,clearTimeout(){},
+    addEventListener(tipo,fn){eventos.set(tipo,fn);},emitirEvento:(tipo,evento)=>eventos.get(tipo)?.(evento),emitirDocumento:(tipo,evento)=>(eventosDocumento.get(tipo)||[]).map(fn=>fn(evento)),requestAnimationFrame:fn=>fn(),innerWidth:1000,innerHeight:800,scrollTo(){},location:{hash:view?"#"+view:"#catalogo"},setTimeout:()=>0,clearTimeout(){},
   });
   context.window = context;
+  if(opciones.locks)context.navigator={locks:opciones.locks};
   if(opciones.bloquearAcceso){const original=context.localStorage;Object.defineProperty(context,"localStorage",{configurable:true,get(){throw Error("almacenamiento bloqueado");}});context.permitirAcceso=()=>Object.defineProperty(context,"localStorage",{configurable:true,writable:true,value:original});}
   if(formato!=="fuentes"){
     const js=formato==="web"?fs.readFileSync(path.join(__dirname,"..","app","aplicacion.js"),"utf8"):fs.readFileSync(path.join(__dirname,"..","Banco-The-Bazaar.html"),"utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -260,7 +261,7 @@ test("previsualizar con posesiones no crea cartas ni pierde instancias", () => {
   const run=app();
   const result=run(`(()=>{const p={...emptyRun(),route:{id:routeGuide.id,branch:'auto'}};
     p.stash.push(piece(routeCard('sim'),'Plata','Turbo'));p.board.push({...piece(routeCard('disc')),start:0},{...piece(routeCard('plane')),start:1},{...piece(routeCard('gyro')),start:2});
-    const before=JSON.stringify(p),next=routeArrangement(p,routePlan(p).plan);
+    const before=JSON.stringify(p),next=sistema.previsualizar({mesa:p}).next;
     const keys=x=>[...x.board,...x.stash].map(o=>o.key).sort().join(',');
     return [JSON.stringify(p)===before,keys(p)===keys(next),validateRun(next),next.board.find(o=>o.id===routeCard('sim').id).ench,next.stash.some(o=>o.id===routeCard('plane').id)];})()`);
   assert.deepEqual(Array.from(result),[true,true,true,"Turbo",true]);
@@ -291,7 +292,7 @@ test("una copia de mayor rareza no actualiza ni borra la anterior", () => {
 
 test("la variante Brillante conserva el objeto encantado aunque exista otro de mayor rareza", () => {
   const run=app();
-  const result=run(`(()=>{const p={...emptyRun(),capacity:10,route:{id:routeGuide.id,branch:'delta',variant:'10-delta-shiny'}};p.stash.push(piece(routeCard('disc'),'Plata','Shiny'),piece(routeCard('disc'),'Diamante'));const plan=routePlan(p).plan,next=routeArrangement(p,plan);return [plan.id,next.board[0].ench,next.stash[0].tier];})()`);
+  const result=run(`(()=>{const p={...emptyRun(),capacity:10,route:{id:routeGuide.id,branch:'delta',variant:'10-delta-shiny'}};p.stash.push(piece(routeCard('disc'),'Plata','Shiny'),piece(routeCard('disc'),'Diamante'));const plan=routePlan(p).plan,next=sistema.previsualizar({mesa:p}).next;return [plan.id,next.board[0].ench,next.stash[0].tier];})()`);
   assert.deepEqual(Array.from(result),["10-delta-shiny","Shiny","Diamante"]);
 });
 
@@ -366,7 +367,7 @@ test("los dueños de partida, ruta y objetivo conservan estados independientes",
 });
 test("una confirmación propaga un flujo único entre almacenamiento y conceptos",()=>{
  const run=app("rutas");
- const r=run(`(()=>{routeClick({routeAction:'follow'});routeClick({routeOfferAdd:routeCard('disc').id});routeClick({routePreview:routeOffers[0].key});routeRegisterPending('arrange');const pasos=sistema.traza().filter(t=>t.sincronizacion==='confirmar propuesta');return [new Set(pasos.map(t=>t.flujo)).size,pasos.every((t,i)=>t.paso===i+1&&t.ok),pasos.some(t=>t.concepto==='Partida'),pasos.some(t=>t.concepto==='Ruta de build'),pasos.some(t=>t.concepto==='Tus datos')];})()`);
+ const r=run(`(()=>{routeClick({routeAction:'follow'});routeClick({routeOfferAdd:routeCard('disc').id});routeClick({routePreview:routeOffers[0].key});routeRegisterPending('arrange');const pasos=sistema.traza().filter(t=>t.sincronizacion==='confirmar propuesta');return [new Set(pasos.map(t=>t.flujo)).size,pasos.every((t,i)=>t.paso===i+1&&t.ok),pasos.some(t=>t.concepto==='Partida'),pasos.some(t=>t.concepto==='Ruta de build'),pasos.some(t=>t.concepto==='Almacenamiento')];})()`);
  assert.deepEqual(Array.from(r),[1,true,true,true,true]);
 });
 test("exportación conjunta incluye archivo; borrar exige confirmación y vacía almacenes",()=>{
@@ -410,7 +411,7 @@ test("un fallo de guardado al sustituir la partida no pierde la mesa activa",()=
 test("una alternativa poseída cubre temporalmente un objetivo y se coloca solo al previsualizar",()=>{
  const run=app();
  const r=run(`(()=>{const p={...emptyRun(),route:{id:routeGuide.id,branch:'auto'}};const alt=piece(routeCard('orni'));p.stash.push(alt);p.board.push({...piece(routeCard('disc')),start:0},{...piece(routeCard('gyro')),start:3});
- const plan=routePlan(p).plan,match=routeMatches(p,plan).find(t=>t.key==='sim'),next=routeArrangement(p,plan);
+ const plan=routePlan(p).plan,match=routeMatches(p,plan).find(t=>t.key==='sim'),next=sistema.previsualizar({mesa:p}).next;
  return [!!match.owned,match.alternative?.o.key===alt.key,match.alternative?.zone,routePurchaseList(p,plan).some(t=>t.key==='sim'),next.board.some(o=>o.key===alt.key&&o.start===match.start),p.stash.some(o=>o.key===alt.key),validateRun(next)];})()`);
  assert.deepEqual(Array.from(r),[false,true,'stash',true,true,true,true]);
 });
@@ -859,4 +860,137 @@ test("E-02: recuperación parcial conserva los originales descargables y no modi
  assert.deepEqual(Array.from(r(`sistema.estadoGuardado().pendientes`)),['builds']);assert.match(r(`sistema.estadoGuardado().mensaje`),/una parte/);
  assert.equal(r(`sistema.guardarBuild().codigo`),"recuperacion_pendiente");
  r(`localStorage.setItem=guardarOriginal`);assert.equal(r(`sistema.recuperar({confirmado:true}).ok`),true);assert.deepEqual(JSON.parse(almacen.get(claveBuilds)),[]);
+});
+
+
+// E-03: una transición real, un único flujo, sin una segunda limpieza desde la vista.
+test("E-03: seguir, cambiar rama, cambiar héroe y cargar tienen un único flujo",()=>{
+ const ejecutar=app("rutas");
+ const r=ejecutar(`(()=>{
+  const medir=fn=>{const n=sistema.traza().length;fn();const t=sistema.traza().slice(n);return [new Set(t.map(x=>x.flujo)).size,t.filter(x=>x.accion==='limpiar ofertas').length]};
+  const seguir=medir(()=>routeClick({routeAction:'follow'}));
+  routeClick({routeOfferAdd:routeCard('disc').id});
+  const rama=medir(()=>routeSetBranch('delta')),ofertas=routeOffers.length;
+  const heroe=medir(()=>updateRunField({dataset:{run:'hero'},value:'Jules'}));
+  const carga=medir(()=>replaceCurrent({...emptyRun(),hero:'Jules',name:'Otra'}));
+  return [seguir,rama,ofertas,heroe,routeOffers.length,carga];
+ })()`);
+ assert.deepEqual(JSON.parse(JSON.stringify(r)),[[1,1],[1,0],1,[1,1],0,[1,1]]);
+});
+test("E-03: seguir y dejar de seguir limpian las ofertas exactamente una vez",()=>{
+ const r=app("rutas");r(`routeClick({routeAction:'follow'});routeClick({routeOfferAdd:routeCard('disc').id})`);
+ const res=r(`(()=>{const n=sistema.traza().length;routeClick({routeAction:'stop'});const traza=sistema.traza().slice(n);return [run.route==null,routeOffers.length,new Set(traza.map(x=>x.flujo)).size,traza.filter(x=>x.accion==='limpiar ofertas').length]})()`);
+ assert.deepEqual(Array.from(res),[true,0,1,1]);
+});
+test("E-03: preparar y limpiar el selector solo escribe una vez sus filtros",()=>{
+ const r=app("mesa");const res=r(`(()=>{let n=sistema.traza().length;beginPicker('skills');const a=sistema.traza().slice(n);cambiarFiltros({q:'prueba'});n=sistema.traza().length;actions.clear();const b=sistema.traza().slice(n);return [a.length,b.length,filters.kind,filters.hero,filters.q,filters.page];})()`);
+ assert.deepEqual(Array.from(res),[1,1,'Habilidad','Stelle','',1]);
+});
+test("E-03: tooltip y diálogo resuelven lo mismo en catálogo, objetivo, ruta y build",()=>{
+ const r=app("rutas");const resultados=r(`(()=>{
+ const c=routeCard('disc'),id=c.id;
+ cambiarFiltros({tier:'Oro'});
+ const medir=d=>{
+  const peticion=solicitudFicha(d),res=sistema.resolverVariante(peticion),{tier,ench}=res.variante;
+  let n=sistema.traza().length;
+  showTip({isConnected:true,dataset:d,setAttribute(){},removeAttribute(){},getBoundingClientRect(){return {left:20,top:200,bottom:250,right:70,width:50,height:50}}});
+  const tip=previewTip.innerHTML===gamePanel(c,tier,ench)&&sistema.traza().length===n&&ficha.consultar()===null;
+  openCardFromDataset(d);const traza=sistema.traza().slice(n),mismo=detail.tier===tier&&detail.ench===ench&&detail.id===id&&$('#ficha-body').innerHTML.includes(gamePanel(c,tier,ench,true));
+  cerrarDialogo();return [tip,mismo,traza.length,new Set(traza.map(x=>x.flujo)).size];
+ };
+ const catalogo=medir({card:id});
+ const ruta=medir({card:id,routeTier:'Plata',routeEnch:'Shiny'});
+ const obj=editarPartida('añadir',{id,tier:'Diamante',ench:'Shiny',zona:'board'},false).adquirida;
+ const instancia=medir({routeEdit:obj.key,routeZone:'board'});
+ const instantanea={...emptyRun(),board:[{...piece(c,'Plata','Shiny'),start:0}]};
+ sistema.fijarObjetivo({instantanea});refrescarDatos();const objetivo=medir({card:id,goalIndex:'0'});
+ location.hash='#builds';previewRun=instantanea;const build=medir({piece:instantanea.board[0].key,zone:'board'});
+ return [catalogo,ruta,instancia,objetivo,build];
+ })()`);
+ assert.deepEqual(JSON.parse(JSON.stringify(resultados)),Array(5).fill([true,true,1,1]));
+});
+test("E-03: cerrar ficha por botón, cierre nativo, navegar o aplicar limpia el estado",()=>{
+ const r=app("mesa");const resultado=r(`(()=>{
+ const id=routeCard('disc').id;
+ openCard(id);actions.close();const boton=!detail&&!ficha.consultar();
+ openCard(id);$('#ficha').close();const nativo=!detail&&!ficha.consultar();
+ openCard(id);renderView();const navegar=!detail&&!ficha.consultar();
+ openCard(id);let n=sistema.traza().length;addCard('board');const t=sistema.traza().slice(n);
+ const alta=!detail&&!ficha.consultar()&&new Set(t.map(x=>x.flujo)).size===1&&t.filter(x=>x.concepto==='Ficha de carta'&&x.accion==='cerrar').length===1;
+ selectMesaPiece('board',run.board[0].key);openCard(id,selected);cambiarFicha({tier:'Plata'});n=sistema.traza().length;actions.applyPiece();const a=sistema.traza().slice(n);
+ const editar=!detail&&!ficha.consultar()&&run.board[0].tier==='Plata'&&new Set(a.map(x=>x.flujo)).size===1&&a.filter(x=>x.accion==='cerrar').length===1;
+ return [boton,nativo,navegar,alta,editar];
+ })()`);
+ assert.deepEqual(Array.from(resultado),[true,true,true,true,true]);
+});
+test("E-03: todos los dueños aplican la misma validez de variante sin enlaces a otros dueños",()=>{
+ const r=app("rutas");const res=r(`(()=>{
+ const id=routeCard('disc').id,buena={id,tier:'Plata',ench:'Shiny'},mala={...buena,tier:'Inexistente'},otro={...buena,ench:'Inexistente'};
+ const checks=[buena,mala,otro].map(v=>{
+  const p={...emptyRun(),board:[{key:'test',start:0,...v}]};
+  const obj=objetivo.validar({objetivo:{name:'Prueba',pieces:[v]}}).ok,fit=partida.validar({partida:p}).ok,detalle=ficha.abrir({variante:v}).ok;
+  ruta.oferta({accion:'limpiar'});const o=ruta.oferta({accion:'añadir',id}).ofertas[0];const oferta=ruta.oferta({accion:'editar',key:o.key,tier:v.tier,ench:v.ench}).ok;
+  return [banco.validarVariante(v),obj,fit,detalle,oferta];
+ });
+ return checks;
+ })()`);
+ assert.deepEqual(JSON.parse(JSON.stringify(res)),[[true,true,true,true,true],[false,false,false,false,false],[false,false,false,false,false]]);
+});
+test("E-03: guía de otro lote compatible se conserva; un ID o tamaño ausente deshabilita la guía",()=>{
+ const r=app();const res=r(`(()=>{
+ const distinta=crearRuta({referencias,rarezas:tierNames,validarVariante,version:'otro-lote'});
+ const falta=crearRuta({referencias:referencias.filter(c=>c.id!==routeCard('disc').id),rarezas:tierNames,validarVariante,version:'otro-lote'});
+ const tamano=crearRuta({referencias:referencias.map(c=>c.id===routeCard('disc').id?{...c,size:3}:c),rarezas:tierNames,validarVariante,version:'otro-lote'});
+ const elegir={eleccion:{id:routeGuide.id,branch:'auto'},hero:'Stelle'};
+ return [distinta.estadoGuia.compatible,distinta.estadoGuia.versionDistinta,distinta.validar(elegir).ok,falta.estadoGuia.compatible,falta.validar(elegir).ok,tamano.estadoGuia.compatible];
+ })()`);
+ assert.deepEqual(Array.from(res),[true,true,true,false,false,false]);
+});
+test("E-03: los límites de nombre, notas y contadores se leen del único dueño",()=>{
+ const r=app("mesa");const res=r(`(()=>{
+ const l=partida.limites,base=emptyRun(),valid=p=>partida.validar({partida:p}).ok;
+ const combos=[valid({...base,name:'a'.repeat(l.name),notes:'a'.repeat(l.notes),day:l.day,level:l.level,capacity:l.capacity}),valid({...base,name:'a'.repeat(l.name+1)}),valid({...base,notes:'a'.repeat(l.notes+1)}),valid({...base,day:l.day+1}),valid({...base,capacity:0})];
+ return [...combos,$('#mesa').innerHTML.includes('maxlength="'+l.name+'"'),$('#mesa').innerHTML.includes('maxlength="'+l.notes+'"')];
+ })()`);
+ assert.deepEqual(Array.from(res),[true,false,false,false,false,true,true]);
+});
+test("E-03: observar un filtro fuera de contrato no añade bloqueo ni registra el valor",()=>{
+ const r=app("mesa");const res=r(`(()=>{const x=sistema.actualizarConsulta({cambios:{page:-3,q:99,ajeno:'dato privado'}}),t=sistema.traza().at(-1);return [x.ok,x.filtros.page,x.filtros.q,t.observaciones,JSON.stringify(t).includes('dato privado')];})()`);
+ assert.deepEqual(JSON.parse(JSON.stringify(res)),[true,-3,99,['page','q','campo_desconocido'],false]);
+});
+// El adaptador de prueba ejecuta las peticiones en exclusiva, por nombre, como el navegador.
+function locksDePrueba(){
+ let cola=Promise.resolve(),activas=0,maximas=0;const llamadas=[];
+ return {llamadas,maximas:()=>maximas,terminar:()=>cola,request(nombre,opciones,fn){
+  llamadas.push([nombre,opciones.mode]);const promesa=cola.then(async()=>{activas++;maximas=Math.max(maximas,activas);try{return await fn();}finally{activas--;}});cola=promesa.catch(()=>{});return promesa;
+ }};
+}
+test("E-03: cambios reales de dos páginas usan el mismo bloqueo de origen y conservan la primera edición",async()=>{
+ const almacen=new Map(),locks=locksDePrueba(),a=app("mesa",almacen,'fuentes',{locks}),b=app("mesa",almacen,'fuentes',{locks});
+ const cambiar=dia=>`emitirDocumento('change',{target:{dataset:{run:'day'},value:'${dia}',matches:()=>false,setAttribute(){},removeAttribute(){}}})`;
+ a(cambiar(2));b(cambiar(3));await locks.terminar();
+ assert.equal(locks.maximas(),1);assert.equal(locks.llamadas.length,2);assert.equal(locks.llamadas[0][0],locks.llamadas[1][0]);assert.deepEqual(locks.llamadas.map(x=>x[1]),['exclusive','exclusive']);
+ assert.equal(JSON.parse(almacen.get(claveMesa)).day,2);assert.equal(b(`sistema.estadoGuardado().modo`),'conflicto');
+});
+test("E-03: una ficha modificada mientras espera el bloqueo invalida la intención de añadir",async()=>{
+ const almacen=new Map(),locks=locksDePrueba(),r=app("mesa",almacen,'fuentes',{locks});
+ r(`openCard(routeCard('disc').id);emitirDocumento('click',{target:{closest:()=>({dataset:{add:'board'}})}});cambiarFicha({tier:'Plata'});`);
+ await locks.terminar();assert.equal(locks.llamadas.length,1);assert.equal(r(`run.board.length`),0);assert.equal(almacen.has(claveMesa),false);
+ assert.match(r(`$('#ficha').querySelector('.dialog-status').textContent`),/Repite la acción/);
+});
+test("E-03: el bundle consulta y cierra ficha desde los manejadores reales de interfaz",()=>{
+ const r=app("catalogo",{},'web'),c=require('../app/datos.js').cartas.find(c=>c.tipo==='Objeto'&&c.tiers.Plata);
+ r(`emitirDocumento('click',{target:{closest:()=>({dataset:{card:'${c.id}',fichaTier:'Plata'}})}})`);
+ assert.equal(r(`document.querySelector('#ficha').open`),true);assert.match(r(`document.querySelector('#ficha-body').innerHTML`),/game-panel plata/);
+ r(`emitirDocumento('click',{target:{closest:()=>({dataset:{act:'close'}})}})`);assert.equal(r(`document.querySelector('#ficha').open`),false);
+});
+
+test("E-03: subir rareza conserva encantamiento y salta una variante no disponible",()=>{
+ const r=app();const res=r(`(()=>{
+ const carta={id:'carta',es:'Carta',size:1,tipo:'Objeto',tags:[],base:'Bronce',tiers:{Bronce:{},Plata:{},Oro:{}},ench:{Shiny:{Bronce:[],Oro:[]}}};
+ const b=crearBanco({cartas:[carta],version:'lote'}),p=crearPartida({referencias:b.referencias(),version:'lote',rarezas:b.rarezas,validarVariante:b.validarVariante});
+ const pieza={id:'carta',tier:'Bronce',ench:'Shiny'};
+ return [b.validarVariante(null),b.validarVariante({...pieza,tier:'Plata'}),p.siguienteRareza({pieza}),p.siguienteRareza({pieza:{...pieza,ench:''}})];
+ })()`);
+ assert.deepEqual(Array.from(res),[false,false,'Oro','Plata']);
 });
