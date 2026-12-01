@@ -31,14 +31,14 @@ function catalog(){
  const el=$("#catalogo");
  el.innerHTML=`<div class="section-title">
  <div><h2>Catálogo</h2></div>
- <div class="searchbox">${icon("search")}<input type="search" id="buscar" autocomplete="off" aria-label="Buscar por nombre, etiqueta o efecto" placeholder="Nombre o efecto…" value="${esc(filters.q)}"><kbd>/</kbd></div>
+ <label class="search-field"><span class="filter-label">Buscar por nombre, etiqueta o efecto</span><span class="searchbox">${icon("search")}<input type="search" id="buscar" autocomplete="off" placeholder="Nombre o efecto…" value="${esc(filters.q)}"><kbd aria-hidden="true">/</kbd></span></label>
  </div><div id="pick-banner">${pickerBanner()}</div>
  <div class="catalog-kinds" role="group" aria-label="Qué quieres consultar">${kindOptions.map(([value,name,glyph])=>`<button data-kind="${value}" aria-pressed="${filters.kind===value}">${icon(glyph)}<span>${name}<span class="kind-count"></span></span></button>`).join("")}</div>
  <div class="cat-layout">
  <button class="filter-toggle outline" data-act="filterToggle" aria-controls="filters" aria-expanded="${mobileFilters}">${icon("filter")} Filtros</button>
  <aside id="filters" class="filters ${mobileFilters?"opened":""}" aria-label="Filtros de cartas">${filterHtml()}</aside>
  <div class="results">
- <div class="toolsrow"><div id="hits" role="status"></div><label class="sort"><span>Orden</span><select data-filter="sort" aria-label="Orden del catálogo">${options([["featured","Destacadas"],["az","Nombre A–Z"],["za","Nombre Z–A"],["size","Tamaño de carta"]],filters.sort)}</select></label></div>
+ <div class="toolsrow"><div id="hits" role="status"></div><label class="sort"><span>Orden del catálogo</span><select data-filter="sort">${options([["featured","Destacadas"],["az","Nombre A–Z"],["za","Nombre Z–A"],["size","Tamaño de carta"]],filters.sort)}</select></label></div>
  <p id="sort-help" class="sort-help"></p>
  <div class="cards-grid" id="cards-grid"></div><div id="pages"></div>
  </div></div><div id="escaparate" class="catalog-showcase">${heroHtml()}</div>`;

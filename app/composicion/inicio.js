@@ -5,7 +5,7 @@ function go(view){if(location.hash==="#"+view)renderView();else location.hash=vi
 function renderView(){
  const view=currentView();cerrarDialogo();
  for(const v of knownViews){
-  const section=document.getElementById(v),link=document.querySelector(`[data-nav="${v}"]`);
+  const section=document.getElementById(v),link=document.querySelector(`nav [data-nav="${v}"]`);
   section.hidden=v!==view;
   if(v===view)link.setAttribute("aria-current","page");
   else{link.removeAttribute("aria-current");section.replaceChildren();}
@@ -45,13 +45,37 @@ function deleteAll(){
  if(!window.confirm("¿Borrar de este navegador la partida, el objetivo, la ruta y todas tus builds guardadas? Esta acción no se puede deshacer. Exporta tus datos antes si quieres conservarlos."))return;
  return mutacionUi(()=>{if(resultado(sistema.borrarTodo({confirmado:true}))){selected=null;picking=null;previewId=null;previewRun=null;cerrarDialogo();resetRouteUi();runEditor();notice("Datos locales borrados.");}});
 }
-function updateRunField(el,capturado=el.value){
+function mensajeErrorCampo(campo,r){
+ if(["huecos_invalidos","temperatura_invalida"].includes(r.codigo)&&campo==="capacity")return r.mensaje;
+ if(!["partida_invalida","datos_invalidos"].includes(r.codigo))return "";
+ const maximo=partida.limites[campo];
+ if(campo==="capacity")return `Huecos: introduce un número entero entre 1 y ${maximo}.`;
+ if(campo==="day"||campo==="level")return `${campo==="day"?"Día":"Nivel"}: introduce un número entero entre 1 y ${maximo} o déjalo vacío.`;
+ if(campo==="name")return `El nombre admite hasta ${maximo} caracteres.`;
+ if(campo==="notes")return `Las notas admiten hasta ${maximo} caracteres.`;
+ return r.mensaje;
+}
+function errorCampo(el,mensaje){
+ const error=$(`#run-${el.dataset.run}-error`);
+ if(mensaje)el.setAttribute?.("aria-invalid","true");else el.removeAttribute?.("aria-invalid");
+ if(error)error.textContent=mensaje;
+}
+function updateRunField(el,capturado=el.value,badInput=Boolean(el.validity?.badInput)){
  const k=el.dataset.run;let val=capturado;
- if(["day","level","capacity"].includes(k))val=val===""?null:Number(val);
+ if(["day","level","capacity"].includes(k)){
+  if(badInput){errorCampo(el,mensajeErrorCampo(k,{codigo:"datos_invalidos"}));return;}
+  val=val===""?null:Number(val);
+ }
  if(k==="name")val=val.trim()||"Mi partida";
- if(!editarPartida("dato",{campo:k,valor:val},false)){el.value=run[k]??"";el.setAttribute?.("aria-invalid","true");return;}
- el.removeAttribute?.("aria-invalid");if(k==="hero"&&!run.route)resetRouteUi();
- if(currentView()==="rutas"){rutasView();$(`#rutas [data-run="${k}"]`)?.focus({preventScroll:true});}else if(k==="capacity"||k==="hero")runEditor();else el.value=val??"";
+ const r=sistema.editar({accion:"dato",datos:{campo:k,valor:val}});
+ const mensaje=r.ok?"":mensajeErrorCampo(k,r);
+ if(mensaje){errorCampo(el,mensaje);return;}
+ errorCampo(el,"");
+ if(!resultado(r)){el.value=run[k]??"";return;}
+ if(k==="hero"&&!run.route)resetRouteUi();
+ if(currentView()==="rutas"){rutasView();$(`#rutas [data-run="${k}"]`)?.focus({preventScroll:true});}
+ else if(k==="capacity"||k==="hero"){runEditor();$(`#mesa [data-run="${k}"]`)?.focus({preventScroll:true});}
+ else el.value=val??"";
 }
 const actions={
  clear(){prepararSelector(picking);catalog();},
@@ -95,7 +119,7 @@ function guardaClick(d){
 }
 function procesarClick(el,d){
  if("nav" in d){
-  const wasPicking=Boolean(picking);picking=null;
+  const wasPicking=Boolean(picking);picking=null;pickPosition=null;
   if(d.nav==="catalogo"&&wasPicking&&currentView()==="catalogo")catalog();
   if(d.nav==="builds"){previewId=null;if(currentView()==="builds")buildsView();}
   return;
@@ -129,8 +153,9 @@ function procesarClick(el,d){
  if("nudge" in d)nudge(Number(d.nudge));
 }
 document.addEventListener("click",e=>{
- const el=e.target.closest("button,a[data-nav]");if(!el||el.disabled)return;
+ const el=e.target.closest("button,a[data-nav],a[data-skip]");if(!el||el.disabled)return;
  const d={...el.dataset};
+ if("skip" in d){e.preventDefault();$("#contenido").scrollIntoView({block:"start"});$("#contenido").focus({preventScroll:true});return;}
  if(guardaClick(d))mutacionUi(()=>procesarClick(el,d));else procesarClick(el,d);
 });
 document.addEventListener("input",e=>{if(e.target.id==="buscar")applyFilter("q",e.target.value);else if(currentView()==="rutas")routeSearch(e.target);});
@@ -142,7 +167,7 @@ document.addEventListener("change",async e=>{
  if(currentView()==="rutas"&&routeChange(el))return;
  if(el.matches("[data-filter]"))applyFilter(el.dataset.filter,el.type==="checkbox"?el.checked:el.value);
  else if(el.id==="detalle-enc"){if(cambiarFicha({ench:el.value}))drawDetail();$("#detalle-enc")?.focus();}
- else if(el.dataset.run){const valor=el.value;mutacionUi(()=>updateRunField(el,valor));}
+ else if(el.dataset.run){const valor=el.value,badInput=Boolean(el.validity?.badInput);mutacionUi(()=>updateRunField(el,valor,badInput));}
  else if(el.id==="file-import"&&el.files[0]){
   const f=el.files[0],intencion=capturarIntencion();
   try{if(f.size>2_000_000)throw Error();const obj=JSON.parse(await f.text());if(obj.formato!=="banco-mesa-1"||!validateRun(obj.mesa))throw Error();await mutacionUi(()=>replaceCurrent(obj.mesa),intencion);}

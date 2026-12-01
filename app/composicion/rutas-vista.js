@@ -94,7 +94,9 @@ function routeOfferResults(p){
   const distinct=new Map();for(const candidate of candidates)if(!distinct.has(candidate.id))distinct.set(candidate.id,candidate);
   results=[...distinct.values()].slice(0,8).map(({id,label})=>({c:cards.get(id),label}));
  }
- return results.length?results.map(({c,label})=>`<button class="route-shop-result" data-route-offer-add="${c.id}" ${routeOfferFull()?"disabled":""} aria-label="Me ofrecen ${esc(c.es)} · ${esc(label)}">${thumbArt(c,c.base)}<span><strong>${esc(c.es)}</strong><small>${c.size} h. · ${esc(label)}</small></span>${icon("plus")}</button>`).join(""):`<p class="quiet">No hay cartas que coincidan.</p>`;
+ const html=results.map(({c,label})=>`<button class="route-shop-result" data-route-offer-add="${c.id}" ${routeOfferFull()?"disabled":""} aria-label="Me ofrecen ${esc(c.es)} · ${esc(label)}">${thumbArt(c,c.base)}<span><strong>${esc(c.es)}</strong><small>${c.size} h. · ${esc(label)}</small></span>${icon("plus")}</button>`).join("");
+ const status=results.length?`${results.length} ${results.length===1?"resultado mostrado":"resultados mostrados"}`:"No hay cartas que coincidan.";
+ return {html,status};
 }
 function routeOfferList(p,plan){
  const ranked=rankedRouteOffers(p,plan,routeOffers);
@@ -149,11 +151,11 @@ function routeInventoryHtml(p){
  const editing=selected?.zone==="stash"&&selectedPiece(p);
  return `<div class="route-inventory"><div class="panel-head"><div><h3>Baúl real <small>${p.stash.length}</small></h3><p>Todos los objetos que tienes guardados.</p></div></div>${pieceStrip(p,"stash",true,{arrastrar:false})}
  ${editing?editorTools():""}
- <div class="route-register-panel"><h3>Registrar objeto</h3><p class="quiet">Solo objetos que ya tienes en el juego.</p><label class="searchbox">${icon("search")}<input id="route-register-search" data-route-inventory-search type="search" value="${esc(routeRegisterQuery)}" placeholder="Nombre en castellano o inglés…" autocomplete="off" aria-label="Buscar objeto para registrar"></label><div id="route-register-results" class="route-shop-results" aria-live="polite">${routeRegisterResults()}</div></div></div>`;
+ <div class="route-register-panel"><h3>Registrar objeto</h3><p class="quiet">Solo objetos que ya tienes en el juego.</p><label class="search-field"><span class="filter-label">Buscar objeto para registrar</span><span class="searchbox">${icon("search")}<input id="route-register-search" data-route-inventory-search type="search" value="${esc(routeRegisterQuery)}" placeholder="Nombre en castellano o inglés…" autocomplete="off"></span></label><div id="route-register-results" class="route-shop-results" aria-live="polite">${routeRegisterResults()}</div></div></div>`;
 }
 function routeCounter(p,key,label){
  const max=partida.limites[key],canAdvance=Number.isInteger(p[key])&&p[key]<max;
- return `<div class="route-counter"><label class="field">${sectionLabel(label)}<input type="number" min="1" max="${max}" data-run="${key}" value="${p[key]??""}"></label><button class="outline route-counter-plus" data-route-increment="${key}" aria-label="Aumentar ${label.toLowerCase()} en uno" ${canAdvance?"":"disabled"}>+1</button></div>`;
+ return `<div class="route-counter">${runNumberField(p,key,label)}<button class="outline route-counter-plus" data-route-increment="${key}" aria-label="Aumentar ${label.toLowerCase()} en uno" ${canAdvance?"":"disabled"}>+1</button></div>`;
 }
 function routeAdvance(key){
  if(!routeActive(run)||!Object.hasOwn(partida.limites,key)||!Number.isInteger(run[key])||run[key]>=partida.limites[key])return;
@@ -161,6 +163,7 @@ function routeAdvance(key){
 }
 function routeGuideHtml(p){
  const {plan,branch,choices}=routePlan(p),matches=routeMatches(p,plan),active=routeActive(p),acquired=matches.filter(t=>t.owned).length,covered=matches.filter(t=>t.alternative).length,auto=automaticRouteBranch(p);
+ const tienda=active?routeOfferResults(p):null;
  const quickNav=active?`<div class="route-jumps" role="group" aria-label="Accesos de la ruta"><button class="outline" data-route-scroll="real">Mi inventario</button><button class="outline" data-route-scroll="shop">Ofertas (${routeOffers.length})</button><button class="outline" data-route-scroll="buy">Qué buscar</button><button class="outline" data-route-scroll="graph">Sinergias</button></div>`:"";
  const routeChoice=options(Object.entries(routeGuide.branches).map(([k,label])=>[k,k==="auto"?`${label} · ${routeBranchName(auto)}`:label]),p.route?.branch||"auto");
  return `<div class="panel route-state"><div class="panel-head"><div><div class="eyebrow">${active?"RUTA ACTIVA":"VISTA DE LA GUÍA"} · STELLE</div><h2>${esc(plan.title)}</h2><p>${p.capacity} huecos · ${acquired} de ${matches.length} piezas conseguidas</p></div>${active?`<button class="text-btn danger" data-route-action="stop">Dejar de seguir</button>`:`<button class="primary" data-route-action="follow" ${run.hero!==routeGuide.hero?"disabled":""}>Seguir esta ruta ${icon("arrow")}</button>`}</div>
@@ -170,7 +173,7 @@ function routeGuideHtml(p){
  <div class="panel route-tables"><div class="panel-head route-recommended-head"><div><h2>Mesa recomendada</h2><p>${routeBranchName(branch)===plan.title?"":esc(routeBranchName(branch))}</p></div>${active?`<button class="outline" data-route-action="organize" ${!p.board.length&&!p.stash.length?"disabled":""}>Organizar lo que tengo</button>`:""}</div>${routePurchaseList(p,plan).length?`<p class="route-next-buy"><strong>Primera prioridad:</strong> ${esc(routeCard(routePurchaseList(p,plan)[0].key).es)} <button class="text-btn" data-route-scroll="buy">Ver alternativas</button></p>`:""}${routeBoard(p,matches)}<div class="route-legend"><span class="owned">En mesa</span><span class="stash">En baúl</span><span class="upgrade">Por mejorar</span><span class="missing">Por conseguir</span>${covered?'<span class="covered">Alternativa disponible</span>':""}</div>
 
  <div class="panel-head route-real-head"><h2 id="route-real-title" tabindex="-1">${run.hero===routeGuide.hero?"Mi mesa real":"Mesa de ejemplo"}</h2><button class="outline" data-act="goMesa">Editar mi mesa</button></div>${p.board.length?routeBoard(p,null,active):`<p class="quiet">No hay objetos en la mesa · ${p.capacity} huecos libres.</p>`}${active?(selected?.zone==="board"&&selectedPiece(p)?editorTools():'<p class="quiet">Selecciona un objeto de tu mesa o baúl para moverlo o mejorarlo.</p>')+routeInventoryHtml(p):""}${routeRoadmap(p,branch)}</div>
- ${active?`<div class="panel route-shop"><div class="panel-head"><div><h2 id="route-shop-title" tabindex="-1">Me ofrecen estos objetos</h2><p>Selecciona hasta ${ruta.limiteOfertas} ofertas y su rareza. No conocemos los precios ni el oro de tu partida.</p></div>${routeOffers.length?`<button class="text-btn" data-route-action="clearOffers">Limpiar ofertas</button>`:""}</div><label class="searchbox">${icon("search")}<input id="route-search" type="search" placeholder="Buscar carta de la tienda…" value="${esc(routeQuery)}" autocomplete="off" aria-label="Buscar carta de la tienda"></label><div class="route-store-count" role="status">${routeOffers.length} de ${ruta.limiteOfertas} ofertas anotadas</div><div id="route-shop-results" class="route-shop-results">${routeOfferResults(p)}</div>${routeOfferList(p,plan)}${routePreviewHtml(p)}</div>`:""}
+ ${active?`<div class="panel route-shop"><div class="panel-head"><div><h2 id="route-shop-title" tabindex="-1">Me ofrecen estos objetos</h2><p>Selecciona hasta ${ruta.limiteOfertas} ofertas y su rareza. No conocemos los precios ni el oro de tu partida.</p></div>${routeOffers.length?`<button class="text-btn" data-route-action="clearOffers">Limpiar ofertas</button>`:""}</div><label class="search-field"><span class="filter-label">Buscar carta de la tienda</span><span class="searchbox">${icon("search")}<input id="route-search" type="search" placeholder="Buscar carta de la tienda…" value="${esc(routeQuery)}" autocomplete="off"></span></label><div class="route-store-count" role="status">${routeOffers.length} de ${ruta.limiteOfertas} ofertas anotadas</div><p id="route-shop-status" class="route-store-count" role="status">${esc(tienda.status)}</p><div id="route-shop-results" class="route-shop-results">${tienda.html}</div>${routeOfferList(p,plan)}${routePreviewHtml(p)}</div>`:""}
  <div class="panel" id="route-buy-list"><div class="panel-head"><div><h2 id="route-buy-title" tabindex="-1">Qué buscar en la tienda</h2><p>Prioridad editorial de compra y sustitutos para esta etapa.</p></div></div>${routeNeedList(p,plan)}</div>
  <div class="route-bottom-grid"><div class="panel"><h2>Prioridad de mejoras</h2>${routeUpgradesHtml(p,plan)}</div><div class="panel"><h2>Próximas compras</h2>${routeReservesHtml(p,plan)}</div></div>
  <div class="panel"><div class="panel-head"><div><h2>Habilidades al subir nivel</h2><p>Opciones de vuelo, prisa, escudo y crítico según la rama.</p></div></div>${routeSkillsHtml(p,branch)}</div>
@@ -232,5 +235,5 @@ function routeChange(el){
 function routeSearch(el){
  if(el.id==="route-register-search"){routeRegisterQuery=el.value;const results=$("#route-register-results");results.innerHTML=routeRegisterResults();paintArt(results);return true;}
  if(el.id!=="route-search")return false;
- routeQuery=el.value;const results=$("#route-shop-results");results.innerHTML=routeOfferResults(run);paintArt(results);return true;
+ routeQuery=el.value;const results=$("#route-shop-results"),tienda=routeOfferResults(run);results.innerHTML=tienda.html;$("#route-shop-status").textContent=tienda.status;paintArt(results);return true;
 }

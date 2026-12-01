@@ -65,9 +65,7 @@ function notice(msg){
  if(typeof renderEstadoGuardado==="function")renderEstadoGuardado();
  const dialog=$("#ficha");
  if(dialog.open){
-  let inline=dialog.querySelector(".dialog-status");
-  if(!inline){inline=document.createElement("p");inline.className="dialog-status";inline.setAttribute("role","status");dialog.querySelector(".detail-actions").prepend(inline);}
-  inline.textContent=msg;
+  dialog.querySelector(".dialog-status").textContent=msg;
   return;
  }
  const out=$("#aviso");out.textContent=msg;out.classList.add("show");clearTimeout(toastTimer);
