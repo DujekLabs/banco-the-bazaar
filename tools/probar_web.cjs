@@ -724,11 +724,13 @@ test("la ruta activa y la ficha de build incluyen el grafo con las cartas reales
  const r=run(`(()=>{routeClick({routeAction:'follow'});editarPartida('añadir',{id:routeCard('disc').id,zona:'board'},false);rutasView();const route=$('#rutas').innerHTML;previewId=originals[1].id;buildsView();const build=$('#builds').innerHTML;return [route.includes('synergy-graph'),route.includes('data-graph-node'),route.includes('data-route-scroll="graph"'),build.includes('synergy-graph'),build.includes('Corazón de Dragón')];})()`);
  assert.deepEqual(Array.from(r),[true,true,true,true,true]);
 });
-test("los marcos mantienen su relación de aspecto y el arte no se recorta en mesas",()=>{
+test("los marcos mantienen su relación de aspecto y los objetos llenan la abertura",()=>{
  const css=fs.readFileSync(path.join(__dirname,"..","app","juego.css"),"utf8"),routes=fs.readFileSync(path.join(__dirname,"..","app","rutas.css"),"utf8");
  assert.match(css,/\.size-1\s*\{--ratio:\.5/);assert.match(css,/\.size-2\s*\{--ratio:1;/);assert.match(css,/\.size-3\s*\{--ratio:1\.5/);
  assert.match(css,/\.board-card \.native-art\{width:100%;height:auto\}/);
- assert.match(css,/\.native-art img\{object-fit:contain/);
+ assert.match(css,/\.native-art > img\s*\{[^}]*object-fit:fill/);
+ assert.match(css,/\.native-art\.size-0 > img\s*\{[^}]*object-fit:contain/);
+ assert.doesNotMatch(routes,/\.card-thumb img\s*\{/);
  assert.match(css,/\.board-word\{position:static/);
  assert.match(routes,/\.route-tile \.native-art\{width:100%;height:auto\}/);
  assert.match(routes,/\.route-tile-label\{position:static/);

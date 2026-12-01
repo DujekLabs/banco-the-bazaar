@@ -9,11 +9,13 @@ from contextlib import contextmanager
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
+from io import BytesIO
 from pathlib import Path
 import re
 from threading import Thread
 from time import time
 
+from PIL import Image, ImageStat
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -124,18 +126,68 @@ def check_art(page):
     frames = page.locator(".native-art:visible").evaluate_all("""elements => elements.map(el => {
       const size = Number([...el.classList].find(name => /^size-[0-3]$/.test(name))?.slice(5));
       const rect = el.getBoundingClientRect();
+      const img = el.querySelector('img'), art = img.getBoundingClientRect();
+      const rim = getComputedStyle(el, '::after');
       return {size, width: rect.width, height: rect.height,
-              fit: getComputedStyle(el.querySelector('img')).objectFit,
-              frame: getComputedStyle(el, '::after').backgroundImage !== 'none'};
+              artWidth: art.width, artHeight: art.height, artTop: art.top - rect.top,
+              artCenter: art.left + art.width / 2 - rect.left - rect.width / 2,
+              fit: getComputedStyle(img).objectFit,
+              frameWidth: parseFloat(rim.width), frame: rim.backgroundImage !== 'none'};
     })""")
     expected = {0: 1, 1: .5, 2: 1, 3: 1.5}
     for frame in frames:
         assert frame["width"] > 0 and frame["height"] > 0, f"Marco sin tamaño: {frame}"
         actual = frame["width"] / frame["height"]
         assert abs(actual - expected[frame["size"]]) < .04, f"Proporción incorrecta: {frame}"
-        assert frame["fit"] == "contain", f"Arte recortado o deformado: {frame}"
         assert frame["frame"], f"Marco sin imagen: {frame}"
+        if frame["size"] == 0:
+            assert frame["fit"] == "contain", f"Icono de habilidad deformado: {frame}"
+        else:
+            assert frame["fit"] == "fill", f"Textura del objeto no proyectada en su abertura: {frame}"
+            height = frame["height"]
+            # Las medidas proceden de los marcos existentes, no del tamaño del WebP.
+            assert abs(frame["artWidth"] - (frame["frameWidth"] - 14 * height / 225)) < 1
+            assert abs(frame["artTop"] - 9 * height / 225) < 1
+            assert abs(frame["artHeight"] - 201 * height / 225) < 1
+            assert abs(frame["artCenter"]) < 1, f"Arte descentrado: {frame}"
     return {frame["size"] for frame in frames}
+
+
+def check_texture_pixels(card, source, capture):
+    """Compara píxeles de la abertura renderizada con la textura completa.
+
+    Comprueba también los extremos, donde contain dejaba franjas oscuras.
+    No depende solo de una declaración CSS ni de las dimensiones del marco.
+    """
+    native = card.locator(".native-art")
+    native.scroll_into_view_if_needed()
+    native.locator("img").evaluate("img => img.decode()")
+    geometry = native.evaluate("""el => {
+      const frame = el.getBoundingClientRect(), art = el.querySelector('img').getBoundingClientRect();
+      return {x:art.left-frame.left, y:art.top-frame.top, w:art.width, h:art.height};
+    }""")
+    rendered = Image.open(BytesIO(native.screenshot(path=capture, animations="disabled"))).convert("RGB")
+    with Image.open(source) as texture:
+        expected = texture.convert("RGB").resize((round(geometry["w"]), round(geometry["h"])), Image.Resampling.BILINEAR)
+    for u in (.12, .5, .88):
+        for v in (.12, .5, .88):
+            x, y = round(u * expected.width), round(v * expected.height)
+            render_x, render_y = round(geometry["x"] + x), round(geometry["y"] + y)
+            wanted = ImageStat.Stat(expected.crop((x - 3, y - 3, x + 3, y + 3))).mean
+            actual = ImageStat.Stat(rendered.crop((render_x - 3, render_y - 3, render_x + 3, render_y + 3))).mean
+            difference = sum(abs(a - b) for a, b in zip(wanted, actual)) / 3
+            assert difference < 30, f"Textura mal encuadrada en {source.name}, ({u}, {v}): {difference:.1f}"
+
+
+def texture_checks(page, captures):
+    bank = json.loads((ROOT / "banco/catalogo-es.json").read_text(encoding="utf-8"))["cartas"]
+    by_name = {card["nombre_en"]: card for card in bank}
+    for english in ("Flame Jet Drone", "Balloon Engine", "MagShield"):
+        data = by_name[english]
+        card = search_card(page, english, data["nombre"])
+        check_art(page)
+        check_texture_pixels(card, ROOT / "banco" / data["imagen"], captures / f"arte-{data['huecos']}x.png")
+    print("Proyección comprobada por píxeles: 1x, 2x y 3x sin franjas oscuras")
 
 
 def visible_label(control):
@@ -363,6 +415,9 @@ def browser_scenario(page, origin, width, captures, name):
         finally:
             page.screenshot(path=captures / f"{name}-{screen}.png", animations="disabled")
     hero_change_checks(page)
+    if name == "escritorio":
+        navigate(page, "Catálogo")
+        texture_checks(page, captures)
     print(f"Recorrido Chromium completado: {name}, {width}px")
 
 
