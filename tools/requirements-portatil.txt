@@ -1,0 +1,2 @@
+# Dependencia externa para generar el HTML autónomo.
+Pillow==12.3.0

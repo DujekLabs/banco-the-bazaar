@@ -18,6 +18,10 @@ Al pasar el puntero sobre Arrocera filtrada por Plata se ve el reloj de 4,0 s y 
 
 La referencia de la partida o del objetivo aporta su propia variante. En el catálogo se usa la rareza filtrada cuando existe o, en su defecto, la inicial. La vista rápida también se abre con foco de teclado y se descarta con Escape.
 
+## Proporciones del arte
+
+Las piezas de mesa ocupan uno, dos o tres huecos de igual ancho y comparten altura de marco equivalente a dos huecos: 1:2, 1:1 y 3:2 respectivamente. El tamaño se toma del campo Size de la base activa del juego, no de las dimensiones de la textura. La escala principal usa una sola unidad de hueco calculada a partir de la anchura visible de la pantalla: a 2.048 píxeles CSS, un hueco ocupa aproximadamente 164 px, como en la captura de referencia. Catálogo, mesa, Rutas, baúl, ficha y grafo reutilizan esta unidad; el catálogo ocupa uno, dos o tres anchos reales en vez de cajas uniformes. Los controles compactos de listas emplean una escala reducida común, nunca miniaturas cuadradas deformadas. En pantallas estrechas la mesa y el grafo permiten desplazamiento horizontal sin comprimir piezas. Las habilidades tienen relación 1:1. El banco conserva el arte original (mayoritariamente cuadrado); se ajusta dentro del marco conservando su relación de aspecto completa, sin estirar ni recortar para llenar el marco. En las mesas, los nombres y estados se colocan fuera del área de imagen. El catálogo, la ficha y el grafo reutilizan el mismo renderizado de marco.
+
 ## Casos y límites actuales
 
 Los cambios del diálogo son provisionales hasta pulsar el botón de añadir o guardar. Una carta con efectos exclusivamente pasivos puede carecer de reloj. El diseño usa los recursos distribuidos en la interfaz web.
@@ -26,3 +30,5 @@ Los cambios del diálogo son provisionales hasta pulsar el botón de añadir o g
 
 - [Mostrar variante](../sincronizaciones/mostrar-variante.md)
 - [Aplicar pieza](../sincronizaciones/aplicar-pieza.md)
+
+**Resolución y cierre (E-03).** Una petición normalizada identifica carta, variante expresa, requisito objetivo o instancia de mesa/build. La sincronización `resolverVariante` es de solo lectura y alimenta tanto la vista rápida como la apertura del diálogo. La ficha nace con la variante final, sin una segunda acción para cambiar la rareza filtrada. El cierre nativo (Escape), botón, navegación o confirmación reinicia la selección temporal; al registrar o editar con éxito, el cierre usa el mismo flujo de la partida. Una confirmación rechazada conserva la ficha abierta.

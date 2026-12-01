@@ -1,0 +1,467 @@
+"""Recorridos de la candidata en Chromium real, con datos de juego de prueba.
+
+No usa partidas del usuario, servicios externos ni despliega la web. El servidor
+solo escucha en loopback y se cierra cuando termina la prueba.
+"""
+
+import argparse
+from contextlib import contextmanager
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import re
+from threading import Thread
+from time import time
+
+from playwright.sync_api import expect, sync_playwright
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SECTIONS = {"Catálogo": "Catálogo", "Mi mesa": "Mi mesa", "Builds": "Builds",
+            "Rutas": "Despegue y aterrizaje"}
+VIEWPORTS = {"escritorio": 1440, "reflujo": 720, "estrecho": 320}
+CARD_IDS = ("Clockwork Disc", "Freefall Simulator", "Hang Glider", "Paper Airplane")
+
+
+class LocalHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        # Chromium puede solicitar un favicon que el sitio no declara.
+        if self.path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
+        super().do_GET()
+
+
+@contextmanager
+def serve_checkout():
+    handler = partial(LocalHandler, directory=str(ROOT))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def fixtures():
+    bank = json.loads((ROOT / "banco/catalogo-es.json").read_text(encoding="utf-8-sig"))
+    by_name = {card["nombre_en"]: card["nombre"] for card in bank["cartas"]}
+    return {name: by_name[name] for name in CARD_IDS}
+
+
+@contextmanager
+def isolated_context(browser, origin, width):
+    errors = []
+    context = browser.new_context(viewport={"width": width, "height": 900},
+                                  reduced_motion="reduce")
+    def allow_local(route):
+        if route.request.url.startswith(origin + "/"):
+            route.continue_()
+        else:
+            errors.append("Petición ajena a la candidata: " + route.request.url)
+            route.abort()
+
+    context.route("**/*", allow_local)
+    def observe(page):
+        page.set_default_timeout(10000)
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
+        page.on("response", lambda response: errors.append(f"HTTP {response.status}: {response.url}")
+                if response.status >= 400 else None)
+        # Las navegaciones pueden cancelar una imagen diferida que ya no se necesita.
+        page.on("requestfailed", lambda request: errors.append(f"{request.failure}: {request.url}")
+                if request.failure != "net::ERR_ABORTED" else None)
+
+    context.on("page", observe)
+    try:
+        yield context
+        assert not errors, "Errores del navegador:\n" + "\n".join(errors)
+    finally:
+        context.close()
+
+
+@contextmanager
+def isolated_page(browser, origin, width):
+    with isolated_context(browser, origin, width) as context:
+        yield context.new_page()
+
+
+def navigate(page, section):
+    link = page.get_by_role("navigation", name="Navegación principal").get_by_role(
+        "link", name=section, exact=True)
+    link.click()
+    expect(link).to_have_attribute("aria-current", "page")
+    expect(page.get_by_role("heading", name=SECTIONS[section], exact=True)).to_be_visible()
+
+
+def check_overflow(page):
+    outside = page.evaluate("""() => {
+      const root = document.documentElement;
+      const allowed = '.board-scroll,.route-board-scroll,.graph-scroll';
+      const overflow = [...document.querySelectorAll('body *')].filter(el => {
+        if (!el.getClientRects().length || el.scrollWidth <= el.clientWidth + 2) return false;
+        return /auto|scroll/.test(getComputedStyle(el).overflowX) && !el.matches(allowed);
+      }).map(el => el.tagName + '.' + el.className);
+      return {page: root.scrollWidth - root.clientWidth, overflow};
+    }""")
+    assert outside["page"] <= 2, f"La página desborda horizontalmente: {outside}"
+    assert not outside["overflow"], f"Scroll horizontal fuera de mesa/grafo: {outside}"
+
+
+def check_art(page):
+    images = page.locator("img:visible")
+    for image in images.all():
+        if not image.evaluate("img => img.complete && img.naturalWidth > 0"):
+            image.scroll_into_view_if_needed()
+        assert image.evaluate("async img => {await img.decode(); return img.naturalWidth > 0;}")
+    frames = page.locator(".native-art:visible").evaluate_all("""elements => elements.map(el => {
+      const size = Number([...el.classList].find(name => /^size-[0-3]$/.test(name))?.slice(5));
+      const rect = el.getBoundingClientRect();
+      return {size, width: rect.width, height: rect.height,
+              fit: getComputedStyle(el.querySelector('img')).objectFit,
+              frame: getComputedStyle(el, '::after').backgroundImage !== 'none'};
+    })""")
+    expected = {0: 1, 1: .5, 2: 1, 3: 1.5}
+    for frame in frames:
+        assert frame["width"] > 0 and frame["height"] > 0, f"Marco sin tamaño: {frame}"
+        actual = frame["width"] / frame["height"]
+        assert abs(actual - expected[frame["size"]]) < .04, f"Proporción incorrecta: {frame}"
+        assert frame["fit"] == "contain", f"Arte recortado o deformado: {frame}"
+        assert frame["frame"], f"Marco sin imagen: {frame}"
+    return {frame["size"] for frame in frames}
+
+
+def visible_label(control):
+    return control.evaluate("""el => {
+      const labels = [...(el.labels || []), ...(el.getAttribute('aria-labelledby') || '').split(/\\s+/)
+        .map(id => document.getElementById(id)).filter(Boolean)];
+      return labels.some(label => {
+        const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const text = walker.currentNode;
+          const parent = text.parentElement;
+          if (text.textContent.trim() && !parent.closest('input,select,textarea,button,svg') &&
+              parent.getClientRects().length && getComputedStyle(parent).visibility === 'visible') return true;
+        }
+        return false;
+      });
+    }""")
+
+
+def check_visible_label(control):
+    expect(control).to_be_visible()
+    assert visible_label(control), "El control no tiene una etiqueta visible y asociada"
+
+
+def check_focus(page):
+    assert page.evaluate("""() => {
+      const el = document.activeElement;
+      if (!el || el === document.body || !el.matches(':focus-visible')) return false;
+      const rect = el.getBoundingClientRect();
+      const x = Math.max(0, Math.min(innerWidth - 1, rect.left + rect.width / 2));
+      const y = Math.max(0, Math.min(innerHeight - 1, rect.top + rect.height / 2));
+      const hit = document.elementFromPoint(x, y);
+      const visiblyFocused = node => {
+        const s = getComputedStyle(node);
+        return (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2) || s.boxShadow !== 'none';
+      };
+      return rect.width > 0 && rect.height > 0 && (el.contains(hit) || hit?.contains(el)) &&
+             [el, ...el.labels || []].some(visiblyFocused);
+    }"""), "El siguiente foco de teclado no tiene un indicador visible"
+
+
+def check_contrast(control):
+    ratios = control.evaluate("""el => {
+      const rgba = text => (text.match(/[\\d.]+/g) || []).map(Number);
+      const over = (front, back) => front.slice(0,3).map((v,i) => v * (front[3] ?? 1) + back[i] * (1-(front[3] ?? 1)));
+      const bg = node => node ? over(rgba(getComputedStyle(node).backgroundColor),bg(node.parentElement)) : [255,255,255];
+      const lum = rgb => rgb.slice(0,3).map(n => n/255).map(n => n <= .04045 ? n/12.92 : ((n+.055)/1.055)**2.4)
+        .reduce((sum,n,i) => sum + n*[.2126,.7152,.0722][i],0);
+      const ratio = (x,y) => (Math.max(lum(x),lum(y))+.05)/(Math.min(lum(x),lum(y))+.05);
+      while (el && (!parseFloat(getComputedStyle(el).borderTopWidth) || getComputedStyle(el).borderTopStyle === 'none')) el=el.parentElement;
+      if (!el) return null;
+      const border = over(rgba(getComputedStyle(el).borderTopColor),bg(el));
+      return [ratio(border,bg(el)), ratio(border,bg(el.parentElement))];
+    }""")
+    assert ratios and min(ratios) >= 3, f"Borde de control con contraste insuficiente: {ratios}"
+
+
+def search_card(page, english, spanish):
+    query = page.get_by_role("searchbox", name="Buscar por nombre, etiqueta o efecto")
+    check_visible_label(query)
+    query.fill(english)
+    card = page.get_by_role("button", name=re.compile(r"^Ver " + re.escape(spanish) + r","))
+    expect(card).to_be_visible()
+    return card
+
+
+def open_card(page, card):
+    card.click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_be_visible()
+    assert dialog.evaluate("el => el.contains(document.activeElement)")
+    check_art(dialog)
+    return dialog
+
+
+def catalog_checks(page, cards):
+    page.keyboard.press("Tab")
+    check_focus(page)
+    expect(page.get_by_role("link", name="Saltar al contenido")).to_be_focused()
+    before_skip = page.url
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("main")).to_be_focused()
+    assert page.url == before_skip, "Saltar al contenido cambió la vista"
+    query = page.get_by_role("searchbox", name="Buscar por nombre, etiqueta o efecto")
+    check_visible_label(query)
+    check_contrast(query)
+    check_visible_label(page.get_by_role("combobox", name="Orden del catálogo"))
+    filters = page.get_by_role("button", name="Filtros", exact=True)
+    if filters.is_visible():
+        filters.click()
+    radio = page.get_by_role("radio", name="Stelle", exact=True)
+    radio.check()
+    expect(radio).to_be_checked()
+    assert radio.evaluate("el => Number(getComputedStyle(el).opacity)>0 && el.getBoundingClientRect().width>0"), "Radio seleccionado invisible"
+    sizes = set()
+    for english in CARD_IDS[:3]:
+        card = search_card(page, english, cards[english])
+        sizes |= check_art(page)
+        open_card(page, card)
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("dialog")).not_to_be_visible()
+        expect(card).to_be_focused()
+    assert {1, 2, 3} <= sizes, f"No se comprobaron los tres tamaños: {sizes}"
+    check_overflow(page)
+
+
+def board_checks(page, cards):
+    navigate(page, "Mi mesa")
+    day = page.get_by_role("spinbutton", name="Día", exact=True)
+    check_contrast(day)
+    day.fill("100")
+    day.press("Tab")
+    expect(day).to_have_attribute("aria-invalid", "true")
+    description = day.evaluate("el => (el.getAttribute('aria-describedby') || '').split(/\\s+/).map(id => document.getElementById(id)?.innerText || '').join(' ')")
+    assert re.search(r"día", description, re.I) and "99" in description, f"Error de día sin corrección asociada: {description}"
+    day.fill("2")
+    day.press("Tab")
+    expect(day).to_have_value("2")
+    expect(day).not_to_have_attribute("aria-invalid", "true")
+    page.get_by_role("button", name="Hueco 1", exact=True).click()
+    expect(page.get_by_role("button", name="Volver a mi mesa", exact=True)).to_be_visible()
+    page.get_by_role("link", name="Banco de The Bazaar, inicio").click()
+    expect(page.get_by_role("button", name="Volver a mi mesa", exact=True)).not_to_be_visible()
+    navigate(page, "Mi mesa")
+    for pos, english in ((1, CARD_IDS[0]), (2, CARD_IDS[1])):
+        if pos == 1:
+            page.get_by_role("button", name="Hueco 1", exact=True).click()
+        else:
+            # Tras colocar el primer objeto sigue seleccionado: el hueco libre lo movería.
+            tablero = page.locator(".panel").filter(has=page.get_by_role("heading", name="Tablero", exact=True))
+            tablero.get_by_role("button", name="Objeto", exact=True).click()
+        dialog = open_card(page, search_card(page, english, cards[english]))
+        dialog.get_by_role("button", name="Añadir a la mesa").click()
+        expect(page.get_by_role("heading", name="Mi mesa", exact=True)).to_be_visible()
+    # Sólo el cuarto hueco debe conservar un control de selección/arrastre propio.
+    for pos in (1, 2, 3):
+        expect(page.get_by_role("button", name=f"Hueco {pos}", exact=True)).to_have_count(0)
+    free = page.get_by_role("button", name="Hueco 4", exact=True)
+    expect(free).to_be_enabled()
+    check_contrast(free)
+    check_contrast(page.get_by_role("button", name="Exportar mesa", exact=True))
+    piece = page.get_by_role("button", name=re.compile(r"^" + re.escape(cards[CARD_IDS[0]]) + r", .*hueco 1", re.I))
+    piece.click()
+    expect(page.get_by_role("button", name="Mover a la izquierda")).to_be_disabled()
+    piece.focus()
+    page.keyboard.press("Tab")
+    check_focus(page)
+    navigate(page, "Catálogo")
+    dialog = open_card(page, search_card(page, CARD_IDS[2], cards[CARD_IDS[2]]))
+    dialog.get_by_role("button", name="Al baúl", exact=True).click()
+    expect(dialog).not_to_be_visible()
+    navigate(page, "Mi mesa")
+    assert {1, 2, 3} <= check_art(page), "Mesa y baúl no muestran los tres tamaños"
+    check_overflow(page)
+    page.get_by_role("button", name="Guardar build", exact=True).click()
+    expect(page.get_by_role("status").filter(has_text=re.compile("Build guardada"))).to_be_visible()
+
+
+def builds_checks(page):
+    navigate(page, "Builds")
+    expect(page.get_by_role("button", name=re.compile("Mi partida"))).to_be_visible()
+    page.get_by_role("button", name=re.compile("Vuelo y quemadura", re.I)).click()
+    expect(page.get_by_role("heading", name="Mapa de sinergias")).to_be_visible()
+    expect(page.get_by_role("region", name="Grafo desplazable")).to_be_visible()
+    focus = page.get_by_role("button", name=re.compile("Resaltar conexiones de")).first
+    focus.click()
+    expect(focus).to_have_attribute("aria-pressed", "true")
+    page.get_by_role("button", name="Ver todas", exact=True).click()
+    expect(focus).to_have_attribute("aria-pressed", "false")
+    check_art(page)
+    check_overflow(page)
+
+
+def route_checks(page, cards):
+    navigate(page, "Rutas")
+    page.get_by_role("button", name="Seguir esta ruta").click()
+    query = page.get_by_role("searchbox", name="Buscar carta de la tienda")
+    check_visible_label(query)
+    check_visible_label(page.get_by_role("searchbox", name="Buscar objeto para registrar"))
+    query.fill("ningun-objeto-de-prueba-en-el-catalogo")
+    status = page.get_by_role("status").filter(has_text=re.compile(r"(?:0|no hay|ning[uú]n).*(?:resultado|coincid|carta)", re.I))
+    expect(status.first).to_be_visible()
+    expect(query).to_be_focused()
+    english = CARD_IDS[3]
+    query.fill(english)
+    found = page.get_by_role("status").filter(has_text=re.compile(r"(?:\b1\b|una).*(?:resultado|coincid|carta)", re.I))
+    expect(found.first).to_be_visible()
+    match = page.get_by_role("button", name=re.compile(r"^Me ofrecen " + re.escape(cards[english]) + r"\s+·"))
+    expect(match).to_be_visible()
+    match.click()
+    page.get_by_role("button", name=re.compile("^Previsualizar cambio")).click()
+    expect(page.get_by_role("heading", name="Mesa si confirmas")).to_be_visible()
+    page.get_by_role("button", name=re.compile("^Ya lo compré")).click()
+    expect(page.get_by_role("button", name=re.compile("^Ya lo compré"))).to_have_count(0)
+    expect(page.get_by_role("heading", name="Mapa de sinergias")).to_be_visible()
+    check_art(page)
+    check_overflow(page)
+
+
+def hero_change_checks(page):
+    navigate(page, "Mi mesa")
+    hero = page.get_by_role("combobox", name="Héroe", exact=True)
+    help_text = page.get_by_text(re.compile("Si cambias de héroe, dejarás de seguir esta ruta"))
+    expect(help_text).to_be_visible()
+    assert hero.evaluate("el => (el.getAttribute('aria-describedby') || '').split(/\\s+/).includes('hero-change-help')")
+    before = page.locator(".board-card, .strip-card").count()
+    hero.select_option("Jules")
+    expect(hero).to_have_value("Jules")
+    expect(help_text).not_to_be_visible()
+    expect(page.locator(".board-card, .strip-card")).to_have_count(before)
+    navigate(page, "Rutas")
+    expect(page.get_by_role("button", name="Seguir esta ruta")).to_be_disabled()
+    expect(page.get_by_role("button", name="Dejar de seguir")).to_have_count(0)
+
+
+def browser_scenario(page, origin, width, captures, name):
+    cards = fixtures()
+    page.goto(origin + "/index.html", wait_until="load")
+    for screen, action in (("catalogo", lambda: catalog_checks(page, cards)),
+                           ("mesa", lambda: board_checks(page, cards)),
+                           ("builds", lambda: builds_checks(page)),
+                           ("rutas", lambda: route_checks(page, cards))):
+        try:
+            action()
+        finally:
+            page.screenshot(path=captures / f"{name}-{screen}.png", animations="disabled")
+    hero_change_checks(page)
+    print(f"Recorrido Chromium completado: {name}, {width}px")
+
+
+def portable_scenario(page, origin, captures):
+    external = []
+    page.on("request", lambda request: external.append(request.url)
+            if request.url.startswith(origin + "/") and request.url not in {
+                origin + "/Banco-The-Bazaar.html", origin + "/favicon.ico"} else None)
+    page.goto(origin + "/Banco-The-Bazaar.html", wait_until="load")
+    for section in SECTIONS:
+        navigate(page, section)
+        check_overflow(page)
+        check_art(page)
+        assert page.locator("img:visible").evaluate_all("imgs => imgs.every(img => img.src.startsWith('data:image/'))")
+    assert not external, f"El portátil depende de otros ficheros: {external}"
+    page.screenshot(path=captures / "portatil.png", animations="disabled")
+    print("HTML autónomo comprobado en Chromium (servido localmente)")
+
+
+def open_board(context, origin):
+    page = context.new_page()
+    page.goto(origin + "/index.html#mesa", wait_until="load")
+    expect(page.get_by_role("heading", name="Mi mesa", exact=True)).to_be_visible()
+    return page
+
+
+def day_level(page):
+    return tuple(page.get_by_role("spinbutton", name=name, exact=True).input_value()
+                 for name in ("Día", "Nivel"))
+
+
+def schedule_change(page, name, value, when):
+    # Dos eventos del formulario se despachan a la misma hora, en distintos documentos.
+    # No se accede a localStorage, al bloqueo ni a funciones internas de la aplicación.
+    page.get_by_role("spinbutton", name=name, exact=True).evaluate("""(el, args) => {
+      window.__bazaarCambioPrueba = false;
+      setTimeout(() => {
+        el.focus(); el.value = args.value;
+        el.dispatchEvent(new Event('input', {bubbles:true}));
+        el.dispatchEvent(new Event('change', {bubbles:true}));
+        el.blur(); window.__bazaarCambioPrueba = true;
+      }, Math.max(0, args.when-Date.now()));
+    }""", {"value": value, "when": when})
+
+
+def concurrent_tabs(context, origin, captures):
+    first, second = open_board(context, origin), open_board(context, origin)
+    assert day_level(first) == day_level(second) == ("1", "1")
+    assert first.evaluate("isSecureContext && Boolean(navigator.locks)"), "Chromium no dispone de Web Locks"
+    when = round(time() * 1000) + 1000
+    schedule_change(first, "Día", "2", when)
+    schedule_change(second, "Nivel", "3", when)
+    for page in (first, second):
+        page.wait_for_function("window.__bazaarCambioPrueba === true", timeout=10000)
+    reload_name = "Recargar datos guardados"
+    # Esperamos la señal visible de conflicto, no una pausa para suponer que se guardó.
+    limit = time() + 10
+    while time() < limit and not any(p.get_by_role("button", name=reload_name).is_visible() for p in (first, second)):
+        first.wait_for_timeout(50)
+    observer = open_board(context, origin)
+    persisted = day_level(observer)
+    assert persisted in {("2", "1"), ("1", "3")}, f"Se perdieron o mezclaron escrituras: {persisted}"
+    loser, winner = (second, first) if persisted == ("2", "1") else (first, second)
+    loser.get_by_role("button", name=reload_name).wait_for(state="visible")
+    name, value = ("Nivel", "3") if loser is second else ("Día", "2")
+    expect(loser.get_by_role("spinbutton", name=name, exact=True)).to_have_value("1")
+    expect(winner.get_by_role("button", name=reload_name)).not_to_be_visible()
+    loser.screenshot(path=captures / "conflicto-pestanas.png", animations="disabled")
+    loser.get_by_role("button", name=reload_name).click()
+    expect(loser.get_by_role("button", name=reload_name)).not_to_be_visible()
+    assert day_level(loser) == persisted
+    field = loser.get_by_role("spinbutton", name=name, exact=True)
+    field.fill(value)
+    field.press("Tab")
+    expect(winner.get_by_role("button", name=reload_name)).to_be_visible()
+    observer.reload(wait_until="load")
+    expect(observer.get_by_role("spinbutton", name="Día", exact=True)).to_have_value("2")
+    expect(observer.get_by_role("spinbutton", name="Nivel", exact=True)).to_have_value("3")
+    print("Dos pestañas: conflicto visible, recarga y conservación de ambas ediciones")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--capturas", required=True, type=Path)
+    args = parser.parse_args()
+    args.capturas.mkdir(parents=True, exist_ok=True)
+    with serve_checkout() as origin, sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            for name, width in VIEWPORTS.items():
+                with isolated_page(browser, origin, width) as page:
+                    browser_scenario(page, origin, width, args.capturas, name)
+            with isolated_page(browser, origin, VIEWPORTS["escritorio"]) as page:
+                portable_scenario(page, origin, args.capturas)
+            with isolated_context(browser, origin, VIEWPORTS["escritorio"]) as context:
+                concurrent_tabs(context, origin, args.capturas)
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()

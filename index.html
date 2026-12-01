@@ -6,27 +6,18 @@
 <meta name="theme-color" content="#141118">
 <meta name="color-scheme" content="dark">
 <title>Banco de The Bazaar</title>
-<link rel="stylesheet" href="app/estilos.css?v=58a13ba0">
-<link rel="stylesheet" href="app/juego.css?v=58a13ba0">
-<link rel="stylesheet" href="app/rutas.css?v=58a13ba0">
-<script defer src="app/datos.js?v=58a13ba0"></script>
-<script defer src="app/rutas-datos.js?v=58a13ba0"></script>
-<script defer src="app/rutas.js?v=58a13ba0"></script>
-<script defer src="app/modelo.js?v=58a13ba0"></script>
-<script defer src="app/catalogo.js?v=58a13ba0"></script>
-<script defer src="app/lectura.js?v=58a13ba0"></script>
-<script defer src="app/mesa.js?v=58a13ba0"></script>
-<script defer src="app/fichas.js?v=58a13ba0"></script>
-<script defer src="app/rutas-vista.js?v=58a13ba0"></script>
-<script defer src="app/inicio.js?v=58a13ba0"></script>
+<link rel="stylesheet" href="app/estilos.css?v=b2618107">
+<link rel="stylesheet" href="app/juego.css?v=b2618107">
+<link rel="stylesheet" href="app/rutas.css?v=b2618107">
+<script defer src="app/aplicacion.js?v=b2618107"></script>
 </head>
 <body>
-<a class="skip" href="#contenido">Saltar al contenido</a>
+<a class="skip" data-skip href="#contenido">Saltar al contenido</a>
 <header class="top"><div class="shell top-inner">
-<a href="#catalogo" class="brand" aria-label="Banco de The Bazaar, inicio"><span class="brand-mark" aria-hidden="true">✥</span><span>Banco de <em>The Bazaar</em></span></a>
+<a href="#catalogo" class="brand" data-nav="catalogo" aria-label="Banco de The Bazaar, inicio"><span class="brand-mark" aria-hidden="true">✥</span><span>Banco de <em>The Bazaar</em></span></a>
 <nav aria-label="Navegación principal"><a href="#catalogo" data-nav="catalogo"><span data-icon="cards"></span>Catálogo</a><a href="#mesa" data-nav="mesa"><span data-icon="board"></span>Mi mesa</a><a href="#builds" data-nav="builds"><span data-icon="book"></span>Builds</a><a href="#rutas" data-nav="rutas"><span data-icon="arrow"></span>Rutas</a></nav>
 </div></header>
-<main id="contenido" tabindex="-1" class="shell"><section id="catalogo"></section><section id="mesa" hidden></section><section id="builds" hidden></section><section id="rutas" hidden></section></main>
+<main id="contenido" tabindex="-1" class="shell"><section id="estado-guardado" class="panel" aria-labelledby="estado-guardado-titulo" hidden></section><section id="catalogo"></section><section id="mesa" hidden></section><section id="builds" hidden></section><section id="rutas" hidden></section></main>
 <dialog id="ficha" aria-labelledby="ficha-titulo"><div id="ficha-body"></div></dialog>
 <div id="aviso" class="toast" role="status" aria-live="polite"></div>
 <footer class="shell foot"><span>Banco de The Bazaar</span><span id="version"></span></footer>

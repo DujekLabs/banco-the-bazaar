@@ -8,4 +8,4 @@
 
 Si cambian los hashes que forman la versión, se archiva el JS anterior antes de escribir el nuevo. La versión web resulta de esos hashes. El HTML autónomo es una salida opcional del mismo proceso. El CSV no se regenera en este paso.
 
-Implementación en [preparar_web.py](../../tools/preparar_web.py) y [catalogo.js](../../app/catalogo.js).
+Implementación en [preparar_web.py](../../tools/preparar_web.py) y [consulta.cjs](../../app/conceptos/consulta.cjs).

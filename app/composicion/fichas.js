@@ -1,17 +1,19 @@
 "use strict";
 
 function rarityFor(c) {
-  return Object.hasOwn(c.tiers,filters.tier) ? filters.tier : c.base;
+  return sistema.resolverVariante({origen:{id:c.id}}).variante.tier;
 }
 
 function nativeArt(c,tier,lazy=true) {
   return `<span class="native-art size-${c.size} ${norm(tier)}">${art(c,"",lazy)}</span>`;
 }
 
+function thumbArt(c,tier=c.base){return `<span class="card-thumb">${nativeArt(c,tier)}</span>`;}
+
 function catalogCard(c,featuredCount=0) {
   const tier=rarityFor(c);
   const fit=picking==="board"&&c.tipo==="Objeto"?boardAddPosition(c.id)>=0:null;
-  return `<button class="card" data-card="${c.id}" aria-label="Ver ${esc(c.es)}, ${esc(groups(c))}, ${tier}">
+  return `<button class="card size-${c.size}" data-card="${c.id}" aria-label="Ver ${esc(c.es)}, ${esc(groups(c))}, ${tier}">
     <span class="art-stage">${nativeArt(c,tier)}</span>
     <span class="card-copy"><strong>${esc(c.es)}</strong><span class="card-badges">
     <span class="origin ${c.heroes.includes("Common")?"shared":""}">${esc(groups(c))}</span>
@@ -59,7 +61,7 @@ previewTip.setAttribute("role","tooltip");
 previewTip.hidden=true;
 document.body.append(previewTip);
 let tipAnchor=null,tipOpenTimer,tipCloseTimer;
-const tipSelector="button[data-card],button[data-piece]";
+const tipSelector="button[data-card],button[data-piece],button[data-route-edit]";
 function closeTip() {
   clearTimeout(tipOpenTimer);
   clearTimeout(tipCloseTimer);
@@ -70,14 +72,11 @@ function closeTip() {
 function showTip(anchor) {
   closeTip();
   if(!anchor.isConnected||$("#ficha").open)return;
-  const d=anchor.dataset;
-  let variant;
-  if(d.goalIndex!==undefined)variant=run.goal?.pieces[Number(d.goalIndex)];
-  if(d.piece)variant=(currentView()==="builds"?previewRun:run)?.[d.zone]?.find(o=>o.key===d.piece);
-  const c=cards.get(variant?.id||d.card);
-  if(!c)return;
+  const consulta=solicitudFicha(anchor.dataset),resuelta=sistema.resolverVariante(consulta);
+  if(!resuelta.ok)return;
+  const variant=resuelta.variante,c=cards.get(variant.id);
   tipAnchor=anchor;
-  previewTip.innerHTML=gamePanel(c,variant?.tier||rarityFor(c),variant?.ench);
+  previewTip.innerHTML=gamePanel(c,variant.tier,variant.ench);
   previewTip.hidden=false;
   previewTip.scrollTop=0;
   anchor.setAttribute("aria-describedby",previewTip.id);
@@ -120,3 +119,39 @@ document.addEventListener("dragstart",closeTip);
 window.addEventListener("resize",closeTip);
 window.addEventListener("hashchange",closeTip);
 window.addEventListener("scroll",e=>{if(!previewTip.contains(e.target instanceof Node?e.target:null))closeTip();},true);
+
+// Los atributos de un disparador se traducen una vez a una petición de consulta.
+// La resolución del banco y la instancia concreta se comparten entre tooltip y diálogo.
+function solicitudFicha(d){
+ const origen={id:d.card};let mesa=run;
+ if(d.routeEdit!==undefined)origen.contexto={zone:d.routeZone,key:d.routeEdit};
+ else if(d.piece!==undefined){origen.pieza={zone:d.zone,key:d.piece};if(typeof currentView==="function"&&currentView()==="builds")mesa=previewRun;}
+ else if(d.goalIndex!==undefined)origen.indiceObjetivo=Number(d.goalIndex);
+ else if(d.fichaTier!==undefined||d.routeTier!==undefined){
+  origen.variante={tier:d.fichaTier??d.routeTier,ench:d.fichaEnch??d.routeEnch??""};origen.soloConsulta=true;
+ }
+ return {origen,mesa};
+}
+function abrirFichaVisible({origen,mesa}){
+ closeTip();if(!abrirFicha(origen,mesa))return;drawDetail();
+ if(!$("#ficha").open)$("#ficha").showModal();
+}
+function openCard(id,contexto=null,variante=null,soloConsulta=false){abrirFichaVisible({origen:{id,contexto,variante,soloConsulta},mesa:run});}
+function openCardFromDataset(d){abrirFichaVisible(solicitudFicha(d));}
+function cerrarDialogo(){
+ if(detail){sistema.cerrarFicha();detail=null;}
+ const dialog=$("#ficha");if(dialog.open)dialog.close();
+}
+function detailActions(c){
+ if(detail.routeInspect)return `<button class="outline" data-act="close">Cerrar ficha</button>`;
+ if(detail.context)return `<button class="primary" data-act="applyPiece">${icon("check")} Guardar cambios</button>`;
+ if(c.tipo==="Habilidad")return `<button class="primary" data-add="skills">${icon("plus")} Añadir habilidad</button>`;
+ const pos=boardAddPosition(c.id),fitsBoard=pos>=0,preferStash=picking==="stash"||!fitsBoard;
+ const message=fitsBoard?`Cabe en ${c.size===1?`el hueco ${pos+1}`:`los huecos ${pos+1}–${pos+c.size}`}.`:"No hay espacio contiguo para este objeto. Puedes guardarlo en el baúl.";
+ return `<p class="placement-info ${fitsBoard?"fits":"does-not-fit"}">${icon(fitsBoard?"check":"board")} ${message}</p><button class="${preferStash?"outline":"primary"}" data-add="board" ${fitsBoard?"":"disabled"}>${icon("plus")} Añadir a la mesa</button><button class="${preferStash?"primary":"outline"}" data-add="stash">${icon("case")} Al baúl</button>`;
+}
+function drawDetail(){
+ const c=cards.get(detail.id);
+ $("#ficha-body").innerHTML=`<button class="dialog-x icon-btn" data-act="close" aria-label="Cerrar ficha">${icon("close")}</button><div class="detail-top"><div class="detail-img size-${c.size}">${nativeArt(c,detail.tier,false)}</div><div><div class="eyebrow">${esc(groups(c))} · ${esc(c.tipo)}</div><p class="en-name" lang="en">${esc(c.en)}</p><p class="detail-size">${c.size?`${c.size} ${c.size===1?"hueco":"huecos"} de mesa`:"Habilidad"}</p></div></div><div class="detail-body">${c.especial?'<p class="special-note">Carta especial. La vía de obtención está por confirmar.</p>':""}<div class="tier-tabs" aria-label="Rareza">${Object.keys(c.tiers).map(n=>`<button class="tier ${norm(n)}" data-tier="${n}" aria-pressed="${n===detail.tier}">${esc(n)}</button>`).join("")}</div>${gamePanel(c,detail.tier,detail.ench,true)}${c.nota?`<p>${esc(c.nota)}</p>`:""}${Object.keys(c.ench).length?`<label class="field">${sectionLabel("Encantamiento")}<select id="detalle-enc">${options([["","Sin encantamiento"],...Object.keys(c.ench).map(k=>[k,enchantNames[k]||k])],detail.ench)}</select></label>`:""}<details class="comparison"><summary>Comparar rarezas</summary>${Object.entries(c.tiers).map(([n,v])=>`<div><b class="rarity ${norm(n)}"><i></i>${n}</b><span>${v.segundos!=null?esc(String(v.segundos).replace(".",","))+" s · ":""}${v.efectos.map(e=>esc(e[1])).concat((c.ench[detail.ench]?.[n]||[]).map(esc)).join("<br>")}</span></div>`).join("")}</details></div><div class="detail-actions"><p class="dialog-status" role="status"></p>${detailActions(c)}</div>`;
+ paintArt($("#ficha-body"));
+}

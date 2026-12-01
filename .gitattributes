@@ -1,0 +1,10 @@
+# Los fuentes y artefactos web tienen finales de línea reproducibles en Windows y CI.
+*.css text eol=lf
+*.js text eol=lf
+*.html text eol=lf
+*.cjs text eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf

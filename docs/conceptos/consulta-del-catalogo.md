@@ -10,6 +10,8 @@ La consulta conserva texto, héroe, inclusión de comunes, tipo, tamaño, rareza
 
 Filtrar (criterios) → lista, desglose y primera página. Elegir tipo (Cartas, Habilidades, Cartas y habilidades) → grupo o ambos grupos separados, con recuentos según los filtros. Ordenar (criterio) → orden dentro de cada grupo. Paginar (página, grupo) → hasta 24 piezas de un tipo o 12 por grupo cuando se ven ambos. Limpiar → valores de inicio. En el selector para añadir una pieza, limpiar conserva el tipo de la zona y el héroe de la partida.
 
+Consulta rápida por nombre (texto, tipo, máximo) → coincidencias ES/EN sin tildes, ordenadas por comienzo del nombre y después alfabéticamente, sin modificar los filtros del catálogo principal. Rutas la reutiliza para buscar ofertas y objetos reales.
+
 ## Prueba de comportamiento
 
 En el banco del 30 de noviembre, al seleccionar Stelle y Cartas con disponibilidad normal aparecen 262 cartas. El desglose indica 126 de Stelle y 136 comunes. Desactivar «Incluir comunes» deja 126. Al elegir Habilidades con las comunes incluidas, aparecen 243. «Cartas y habilidades» muestra ambos grupos con su propia paginación. El Motor de Globo y el Dron de Propulsión a Llama figuran destacados por su presencia en las dos builds ganadoras de Stelle.
@@ -29,3 +31,5 @@ Al abrir el selector desde un hueco de la mesa, la disponibilidad de espacio se 
 - [Preparar consulta](../sincronizaciones/preparar-consulta.md)
 - [Abrir selector](../sincronizaciones/abrir-selector.md)
 - [Mostrar variante](../sincronizaciones/mostrar-variante.md)
+
+**Reinicio y observación (E-03).** `actualizar` aplica los cambios y, cuando se solicita, reinicia todos los filtros en esa misma acción. Abrir selector o limpiar mientras se elige usa el héroe y zona proyectados de Partida. En esta fase de migración se observan campos desconocidos, tipos de filtro que no corresponden al valor inicial y páginas no enteras/positivas; se conserva el comportamiento anterior sin añadir validaciones bloqueantes. La traza guarda nombres de campos/códigos, nunca los valores.

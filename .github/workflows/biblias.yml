@@ -1,0 +1,43 @@
+# Check «biblias» del manual de estilo de Jorge (lo instala /biblias:arrancar; no editar a mano).
+# En cada PR comprueba que:
+#   1. el último commit es un commit de revisión del manual (lo deja /biblias:revisar o $biblias:revisar en Codex);
+#   2. la arquitectura cumple: ningún concepto importa a otro, nada sin dueño, todo registrado (.biblias.json);
+#   3. la seguridad básica: sin secretos en el repositorio, TLS sin desactivar, manifiesto Android correcto.
+# Si falla, el PR sale en rojo. Para que GitHub impida fusionar en rojo, márcalo como obligatorio en la protección
+# de la rama principal (Settings → Rules o Branches → «Require status checks» → «biblias / manual»).
+name: biblias
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  manual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 20
+      - name: Traer la rama de destino (para comparar las deudas apuntadas)
+        env:
+          BASE: ${{ github.base_ref }}
+        run: git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+      - name: Dependencias con fallos conocidos (aviso, no bloquea)
+        run: |
+          if [ -f package-lock.json ]; then
+            npm audit --omit=dev --audit-level=high || echo "::warning title=biblias SEG-037::Hay dependencias con fallos de seguridad conocidos (npm audit). Actualízalas."
+          else
+            echo "Sin package-lock.json: no se revisan dependencias de npm."
+          fi
+      - name: Manual de estilo (revisión, arquitectura y seguridad)
+        env:
+          BASE: ${{ github.base_ref }}
+        run: node .github/biblias/comprobar.cjs todo --base "origin/$BASE"
