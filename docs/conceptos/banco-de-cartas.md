@@ -10,6 +10,8 @@ El ID del juego identifica tanto objetos como habilidades. Una carta puede perte
 
 Preparar banco web (JSON, imágenes) → versión y cartas de consulta. La preparación falla si falta una ilustración referenciada. Generar portátil (banco, destino) → HTML con datos, código e imágenes integrados. El README describe la actualización disponible en el repositorio.
 
+Actualizar lote (caché local verificada, manifiesto de colecciones) → datos y traducciones del mismo lote para las dos colecciones existentes. Se conservan los IDs, el arte y las notas editoriales. Las variantes retiradas se proyectan como históricas con su fecha para poder abrir las partidas guardadas. La rareza de aparición siempre procede del lote nuevo.
+
 ## Prueba de comportamiento
 
 Al consultar Arrocera en plata aparecen 4,0 s de enfriamiento y 2 segundos de prisa. En oro, el efecto da 3 segundos. Ambas variantes comparten identidad e ilustración.
@@ -42,3 +44,7 @@ El importador solo lee la base y la localización, comprueba los hashes del lote
 **Principio operativo:** Jorge puede seleccionar Dooley, elegir una rareza de aparición, consultar el efecto de cada tier y registrar una instancia en su mesa. El Núcleo Blindado aparece como mediano Plata especial; mejorar una instancia a Oro no hace que su carta pase a aparecer en el filtro Oro. Un objeto de otro héroe que haya conseguido puede registrarlo mediante el catálogo sin alterar su propiedad editorial. Las mesas guardadas conservan identificadores y variantes.
 
 **Límites y seguridad:** importación editorial de solo lectura y sin red, sin credenciales ni datos de usuario. IDs y variantes se validan en Banco/Partida; la plantilla visual escapa los resúmenes. No se infieren compras o resultados de combate.
+
+### Renovación de la caché (02/12/2026)
+
+El Banco contiene 1.013 IDs. El lote actualiza enfriamientos, rarezas, efectos y encantamientos. Se contrastaron, entre otros, Microondas, Control Remoto, Linternas de Tráfico y Lanzacohetes con [Patch 20.3](https://store.steampowered.com/news/app/1617400/view/674012705238027262). La Ficha de Refrescamiento de Pip se incorpora como especial del fondo común, con el marcador de arte pendiente. Las rarezas retiradas de Microondas, Linternas de Tráfico y Control Remoto se distinguen en la ficha como históricas; los guardados conservan su variante exacta.

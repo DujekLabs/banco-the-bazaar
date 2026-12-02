@@ -179,8 +179,8 @@ test("el orden base conserva empates y excluye los pasivos", () => {
     const order=activationGroups(p);
     return [order.groups.map(g=>g.seconds),order.groups.map(g=>g.pieces.map(o=>cards.get(o.id).en)),order.withoutTime.map(o=>cards.get(o.id).en)];
   })()`);
-  assert.deepEqual(Array.from(result[0]), [2,4,5,5.002,6]);
-  assert.deepEqual(Array.from(result[1][2]), ["Balloon Engine","Flame Jet Drone"]);
+  assert.deepEqual(Array.from(result[0]), [2,4,4.002,5,6]);
+  assert.deepEqual(Array.from(result[1][3]), ["Balloon Engine","Flame Jet Drone"]);
   assert.deepEqual(Array.from(result[2]), ["Headset"]);
 });
 
@@ -212,7 +212,7 @@ test("el mapa distingue los eventos de las relaciones y muestra el tiempo base",
   assert.match(html,/Mapa de sinergias/);
   assert.match(html,/Posible desencadenante/);
   assert.match(html,/data-locate=/);
-  assert.match(html,/5,002 s/);
+  assert.match(html,/4,002 s/);
   assert.match(html,/Empate nominal/);
 });
 
@@ -418,7 +418,7 @@ test("el banco incorpora todos los IDs jugables de Dooley del lote, sin fichas i
  const fichas=fichasFuente(),robot=fichas.filter(c=>c.heroes.includes("Dooley")&&!c.heroes.includes("Common"));
  assert.deepEqual(colecciones().flatMap(c=>c.heroes),["Stelle","Jules","Dooley"]);
  assert.equal(new Set(fichas.map(c=>c.id)).size,fichas.length);
- assert.equal(fichas.length,1012);
+ assert.equal(fichas.length,1013);
  assert.equal(robot.filter(c=>c.tipo==="Objeto").length,203);
  assert.equal(robot.filter(c=>c.tipo==="Habilidad").length,143);
  assert.equal(robot.filter(c=>c.arte_pendiente).length,188);
@@ -427,6 +427,28 @@ test("el banco incorpora todos los IDs jugables de Dooley del lote, sin fichas i
  assert.equal(nucleos.length,9);
  assert.equal(nucleos.filter(c=>c.rareza_inicial==="Plata"&&c.huecos===2).length,8);
  assert.equal(nucleos.find(c=>c.nombre==="Núcleo del Olvido").rareza_inicial,"Legendaria");
+});
+test("el lote del 2 de diciembre aplica el parche y conserva las variantes de los guardados",()=>{
+ const fichas=fichasFuente(),buscar=nombre=>fichas.find(c=>c.nombre_en===nombre);
+ const microondas=buscar("Microwave"),remoto=buscar("Remote Control"),linternas=buscar("Marshalling Lights");
+ assert.equal(microondas.rareza_inicial,"Plata");
+ assert.equal(microondas.rareza.Plata.enfriamiento_s,3);
+ assert.equal(remoto.rareza_inicial,"Oro");
+ assert.equal(remoto.rareza.Oro.enfriamiento_s,8);
+ assert.equal(linternas.rareza.Plata.atributos_base.FlyingTargets,3);
+ assert.match(linternas.rareza.Plata.efectos[0].texto,/^3 /);
+ assert.ok(buscar("Rocket Launcher").etiquetas.includes("Tech"));
+ assert.ok(buscar("Pip's Reroll Token").arte_pendiente);
+ for(const nombre of ["Blazehowl Warden","Barbspike Warden"]){
+  assert.ok(buscar(nombre).rareza.Legendaria.efectos.some(e=>/ganan 3 /i.test(e.texto)),nombre);
+ }
+ assert.match(buscar("Dragon Heart").encantamientos.Icy.por_rareza.Legendaria[0].texto,/0,5/);
+ for(const [carta,tier] of [[microondas,"Bronce"],[linternas,"Bronce"],[remoto,"Plata"]]){
+  assert.equal(carta.rareza[tier].historica,"2026-11-30");
+  const ejecutar=app("mesa");
+  const variante=JSON.stringify({id:carta.id,tier,ench:""});
+  assert.equal(ejecutar(`validateRun({...emptyRun(),board:[{...${variante},key:"historica",start:0}]})`),true);
+ }
 });
 test("rareza de aparición no incluye cartas que solo alcanzan ese nivel al mejorar",()=>{
  const ejecutar=app("catalogo");

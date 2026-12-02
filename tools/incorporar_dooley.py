@@ -6,6 +6,7 @@ fuente canónica; no se distribuyen la base, la localización ni las guías.
 import argparse
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 from contextlib import closing
@@ -21,10 +22,14 @@ ATRIBUTOS = {
     "TActionPlayerHeal": "HealAmount", "TActionPlayerRegenApply": "RegenApplyAmount",
     "TActionCardCharge": "ChargeAmount", "TActionCardHaste": "HasteAmount",
     "TActionCardSlow": "SlowAmount", "TActionCardFreeze": "FreezeAmount",
+    "TActionCardReload": "ReloadAmount", "TActionPlayerRageApply": "RageApplyAmount",
+    "TActionPlayerTempoApply": "TempoApplyAmount",
 }
 OBJETIVOS = {f"TActionCard{accion}": atributo for accion, atributo in (
     ("Charge", "ChargeTargets"), ("Haste", "HasteTargets"), ("Slow", "SlowTargets"),
-    ("Freeze", "FreezeTargets"), ("FlyingStart", "FlyingTargets"), ("Disable", "DisableTargets"),
+    ("Freeze", "FreezeTargets"), ("FlyingStart", "FlyingTargets"), ("FlyingStop", "FlyingTargets"),
+    ("Disable", "DisableTargets"),
+    ("Reload", "ReloadTargets"), ("Upgrade", "UpgradeTargets"),
 )}
 TIEMPO = {"ChargeAmount", "HasteAmount", "SlowAmount", "FreezeAmount", "CooldownMax"}
 UNIDADES = {"DamageAmount": "daño", "ShieldApplyAmount": "escudo", "BurnApplyAmount": "quemadura",
@@ -75,7 +80,7 @@ def resolver_token(grupo, atributos, token, texto):
     atributo = ATRIBUTOS.get(tipo) or accion.get("AttributeType")
     if sufijo == ["mod"]:
         valor = valor_expresion((expresion or {}).get("Modifier", {}).get("Value"), atributos)
-    elif sufijo == ["targets"]:
+    elif sufijo in (["target"], ["targets"]):
         valor = valor_expresion(accion.get("TargetCount"), atributos)
         if valor is None and accion.get("TargetCount") is None:
             valor = atributos.get(OBJETIVOS.get(tipo))
@@ -93,12 +98,14 @@ def resolver_token(grupo, atributos, token, texto):
         valor = None
     if valor is None:
         return MARCADOR
-    if not sufijo and (atributo in TIEMPO or re.search(re.escape("{" + token + "}") + r"\s*second", texto)):
+    fuente = (expresion or {}).get("AttributeType") or atributo or ""
+    segundos = re.search(re.escape("{" + token + "}") + r"\s*second", texto)
+    if not sufijo and (atributo in TIEMPO or (segundos and not fuente.startswith("Custom_"))):
         valor /= 1000
     return f"{valor:g}".replace(".", ",")
 
 
-def resumen(tooltip, grupo, atributos, traducciones):
+def resumen(tooltip, grupo, atributos, traducciones, *, compacto=True):
     """Presenta hechos mecánicos en forma condición → resultado, no prosa de las guías."""
     contenido = tooltip["Content"]
     texto = traducciones.get(contenido["Key"])
@@ -118,7 +125,10 @@ def resumen(tooltip, grupo, atributos, traducciones):
             valor += " s"
         return valor
     texto = tokens.sub(valor_con_unidad, texto)
-    texto = re.sub(r"</?[^>]+>", "", texto).replace("segundo(s)", "s").replace("ítem(s)", "ítems")
+    texto = re.sub(r"</?[^>]+>", "", texto)
+    if not compacto:
+        return texto
+    texto = texto.replace("segundo(s)", "s").replace("ítem(s)", "ítems")
     if texto.startswith(("Cuando ", "Al ", "Si ")) and texto.count(", ") == 1:
         condicion, efecto = texto.split(", ", 1)
         texto = f"{condicion} → {efecto[0].lower() + efecto[1:]}" if efecto else condicion
@@ -135,6 +145,34 @@ def resumen(tooltip, grupo, atributos, traducciones):
 
 def referencias(tooltips):
     return [{"clave": t["Content"]["Key"], "tipo": t.get("TooltipType", "Passive")} for t in tooltips]
+
+
+def referencias_de(registro):
+    return registro.get("referencias_textos", registro.get("textos_originales", []))
+
+
+def conservar_rareza(anterior, actual, fecha):
+    referencias = actual["referencias_textos"]
+    anteriores = referencias_de(anterior)
+    for rareza, nivel in anterior["rareza"].items():
+        if rareza in actual["rareza"]:
+            continue
+        indices = []
+        for indice in nivel["indices_textos"]:
+            texto = anteriores[indice]
+            indices.append(len(referencias))
+            referencias.append({"clave": texto["clave"], "tipo": texto["tipo"]})
+        actual["rareza"][rareza] = {**nivel, "indices_textos": indices,
+                                    "historica": nivel.get("historica", fecha)}
+        for nombre, datos in anterior["encantamientos"].items():
+            if rareza not in datos["por_rareza"]:
+                continue
+            destino = actual["encantamientos"].setdefault(nombre, {
+                "referencias_textos": [{"clave": x["clave"], "tipo": x["tipo"]}
+                                       for x in referencias_de(datos)], "por_rareza": {},
+            })
+            destino["por_rareza"][rareza] = datos["por_rareza"][rareza]
+    actual["rareza"] = {nivel: actual["rareza"][nivel] for nivel in RAREZAS.values() if nivel in actual["rareza"]}
 
 
 def atributos_de_presentacion(carta, tier, base):
@@ -155,17 +193,20 @@ def atributos_de_presentacion(carta, tier, base):
     return salida
 
 
-def variantes(carta, traducciones):
+def variantes(carta, traducciones, *, compacto=True):
     acumulados, niveles, atributos_por_tier = {}, {}, {}
     tooltips = carta["Localization"].get("Tooltips") or []
     for inglesa, castellana in RAREZAS.items():
         tier = carta["Tiers"].get(inglesa)
         if tier is None:
             continue
-        acumulados.update(tier.get("Attributes") or {})
+        atributos = tier.get("Attributes") or {}
+        if any(type(valor) not in (int, float) or not math.isfinite(valor) for valor in atributos.values()):
+            raise ValueError(f"Atributos de rareza no válidos para {carta['Id']}")
+        acumulados.update(atributos)
         indices = list(tier.get("TooltipIds") or [])
         para_texto = atributos_de_presentacion(carta, tier, acumulados)
-        efectos = [{"texto": resumen(tooltips[i], carta, para_texto, traducciones)} for i in indices]
+        efectos = [{"texto": resumen(tooltips[i], carta, para_texto, traducciones, compacto=compacto)} for i in indices]
         nivel = {"efectos": efectos, "atributos_base": dict(acumulados), "indices_textos": indices}
         if acumulados.get("CooldownMax", 0) > 0:
             nivel["enfriamiento_s"] = acumulados["CooldownMax"] / 1000
@@ -173,21 +214,22 @@ def variantes(carta, traducciones):
     return niveles, atributos_por_tier
 
 
-def encantamientos(carta, atributos_por_tier, traducciones):
+def encantamientos(carta, atributos_por_tier, traducciones, *, compacto=True):
     salida = {}
-    for nombre, datos in carta.get("Enchantments", {}).items():
+    for nombre, datos in (carta.get("Enchantments") or {}).items():
         tooltips = (datos.get("Localization") or {}).get("Tooltips") or []
-        por_rareza = {tier: [{"texto": resumen(t, datos, {**atributos, **(datos.get("Attributes") or {})}, traducciones)}
+        por_rareza = {tier: [{"texto": resumen(t, datos, {**atributos, **(datos.get("Attributes") or {})}, traducciones,
+                                              compacto=compacto)}
                             for t in tooltips] for tier, atributos in atributos_por_tier.items()}
         salida[nombre] = {"referencias_textos": referencias(tooltips), "por_rareza": por_rareza}
     return salida
 
 
-def ficha(carta, traducciones, marcador):
+def ficha(carta, traducciones, marcador, *, compacto=True):
     loc = carta["Localization"]
     titulo = loc["Title"]
     objeto = carta["Type"] == "Item"
-    niveles, atributos = variantes(carta, traducciones)
+    niveles, atributos = variantes(carta, traducciones, compacto=compacto)
     tipo = "Objeto" if objeto else "Habilidad"
     rareza = RAREZAS[carta["StartingTier"]]
     return {"id": carta["Id"], "nombre": traducciones[titulo["Key"]], "nombre_en": titulo["Text"],
@@ -196,17 +238,22 @@ def ficha(carta, traducciones, marcador):
             "rareza_inicial": rareza, "imagen": "imagenes/arte-pendiente.webp",
             "arte_pendiente": True, "fuente_arte": {"tipo": "marcador propio", "sha256_webp": marcador},
             "referencias_textos": referencias(loc.get("Tooltips") or []), "rareza": niveles,
-            "encantamientos": encantamientos(carta, atributos, traducciones)}
+            "encantamientos": encantamientos(carta, atributos, traducciones, compacto=compacto)}
+
+
+def leer_cliente(db, tr):
+    with closing(connect(tr.as_uri() + "?mode=ro", uri=True)) as conexion:
+        traducciones = dict(conexion.execute("SELECT hash, text FROM translation"))
+    with closing(connect(db.as_uri() + "?mode=ro", uri=True)) as conexion:
+        origen = [json.loads(data) for data, in conexion.execute("SELECT Data FROM cards")]
+    return origen, traducciones
 
 
 def incorporar(cache, banco):
     db, tr = cache / "GameData.db", cache / "translations/es-ES.bytes"
     if sha256(db) != banco["sha256_datos"] or sha256(tr) != banco["sha256_traduccion"]:
         raise ValueError("El cliente no corresponde al lote existente. No mezclar versiones.")
-    with closing(connect(tr.as_uri() + "?mode=ro", uri=True)) as conexion:
-        traducciones = dict(conexion.execute("SELECT hash, text FROM translation"))
-    with closing(connect(db.as_uri() + "?mode=ro", uri=True)) as conexion:
-        origen = [json.loads(data) for data, in conexion.execute("SELECT Data FROM cards")]
+    origen, traducciones = leer_cliente(db, tr)
     existentes = {c["id"] for c in banco["cartas"]}
     marcador = sha256(BANCO / "imagenes/arte-pendiente.webp")
     nuevas = []
@@ -231,6 +278,8 @@ if __name__ == "__main__":
         raise ValueError("La actualización perdería IDs de Dooley; revisa el lote.")
     for carta in nuevas:
         anterior = anteriores.get(carta["id"], {})
+        if anterior:
+            conservar_rareza(anterior, carta, coleccion["consulta"])
         if anterior and not anterior.get("arte_pendiente"):
             for campo in ("imagen", "arte_pendiente", "fuente_arte"):
                 if campo in anterior:

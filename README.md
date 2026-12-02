@@ -14,6 +14,8 @@ Con Python 3.10 o posterior, ejecuta `python tools/preparar_web.py` después de 
 
 El importador editorial `python tools/incorporar_dooley.py --cache <ruta a prod/cache>` lee datos de juego de la caché instalada y verifica las huellas del lote antes de incorporar IDs nuevos. No copia paquetes de arte ni los documentos privados. Las fichas sin ilustración autorizada disponen de un marcador explícito. `preparar_web.py` deriva también `banco/descripciones-local-es.csv` desde las colecciones canónicas, sin duplicar IDs; este CSV consolidado es una exportación local ignorada y no se publica. El CSV histórico `banco/descripciones-es.csv` del repositorio se mantiene sin actualizar en esta versión y no es una fuente canónica.
 
+Para renovar todo el lote, ejecuta `python tools/actualizar_catalogo.py --cache <ruta a prod/cache>` y después `python tools/preparar_web.py`. El importador lee la caché, valida ambas colecciones antes de sustituirlas y conserva las variantes retiradas como históricas para las partidas guardadas.
+
 Después de modificar JavaScript o CSS, ejecuta `python tools/ensamblar_web.py`: reúne los módulos sin mezclar sus ámbitos, genera `app/aplicacion.js` y actualiza la versión de las referencias. Para regenerar el HTML autónomo con imágenes integradas, instala su dependencia Python con `python -m pip install -r tools/requirements-portatil.txt` desde PyPI y ejecuta `python tools/preparar_web.py --portatil Banco-The-Bazaar.html`.
 
 Para actualizar **Parches**, ejecuta `python tools/actualizar_parches.py` y después `python tools/ensamblar_web.py`. La sección muestra una copia fechada del RSS oficial y permite seguir el feed en vivo en un lector RSS. El ensamblado y las pruebas funcionan con la copia versionada sin consultar Steam.
