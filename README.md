@@ -37,7 +37,7 @@ La versión de Chromium se obtiene con el instalador oficial de la versión fija
 | `actions/setup-python` | `a26af69be951a213d495a4c3e4e4022e16d87065` |
 | `actions/upload-artifact` | `ea165f8d65b6e75b540449e92b4886f43607fa02` |
 
-`biblias.yml` procede de la plantilla original de Biblias 2.3.0; únicamente se sustituyen de forma mecánica sus dos referencias `@v4` por los commits oficiales anteriores, sin cambiar el comportamiento, los permisos, los pasos ni su selección oficial de Node 20. Al actualizar el manual, regenerar el workflow mediante su procedimiento y volver a comprobar/fijar las nuevas referencias oficiales antes de abrir el PR. Revisar periódicamente los avisos de seguridad de las dependencias y actualizar las versiones mediante un cambio probado (SEG-037).
+`biblia.yml` se genera desde la plantilla de Biblia 3.2.0 con sus dos referencias `@v4` fijadas a los commits oficiales anteriores. Al actualizar el manual, regenerar el workflow mediante su procedimiento y verificar las referencias de las acciones antes de abrir el PR. Revisar periódicamente los avisos de seguridad de las dependencias y actualizar las versiones mediante un cambio probado (SEG-037).
 
 ## Pruebas
 
@@ -56,20 +56,20 @@ En Linux, si faltan las bibliotecas de Chromium, el instalador oficial admite `p
 
 ## Candidata verificada (CI)
 
-El workflow `Candidata web` (`.github/workflows/release-check.yml`) valida el checkout de cada PR y admite ejecución manual. No publica. Genera el portátil y la web con finales de línea LF (`.gitattributes` y generadores), exige que los tres ficheros versionados generados (índice, datos, aplicación) coincidan con el checkout, ejecuta todas las pruebas Node con cobertura (rechaza cualquier prueba omitida) y después las de Chromium. Si completa todos los pasos, guarda los archivos exactos de la web en `pages/`, el portátil aparte, `commit.txt` y `huellas.sha256` en un artefacto de CI. Conserva también la salida TAP y las capturas para revisar los resultados, incluido un fallo. El check `biblias / manual` es independiente y obligatorio para la revisión.
+El workflow `Candidata web` (`.github/workflows/release-check.yml`) valida el checkout de cada PR y admite ejecución manual. No publica. Genera el portátil y la web con finales de línea LF (`.gitattributes` y generadores), exige que los tres ficheros versionados generados (índice, datos, aplicación) coincidan con el checkout, ejecuta todas las pruebas Node con cobertura (rechaza cualquier prueba omitida) y después las de Chromium. Si completa todos los pasos, guarda los archivos exactos de la web en `pages/`, el portátil aparte, `commit.txt` y `huellas.sha256` en un artefacto de CI. Conserva también la salida TAP y las capturas para revisar los resultados, incluido un fallo. El check `biblia / manual` es independiente y obligatorio para la revisión.
 
 Antes de publicar, comprobar que el commit y las huellas de la candidata se corresponden con la versión que se va a poner en Pages. No dar por verificada una versión diferente del árbol probado. Si se fusiona de otra forma o se altera el resultado, volver a generar y pasar los checks del checkout resultante. La publicación y su reversión requieren autorización; registrar el commit anterior de producción y volver a ese árbol mediante un cambio Git revisado si es necesario revertir (no sobrescribir el historial ni los datos del navegador).
 
-## Revisión local con Biblias 2.3.0
+## Revisión local con Biblia 3.2.0
 
 Desde la raíz del proyecto:
 
 ```sh
-node .github/biblias/comprobar.cjs arquitectura,seguridad
-node .github/biblias/comprobar.cjs arquitectura,seguridad --deudas
+node .github/biblia/comprobar.cjs arquitectura,seguridad
+node .github/biblia/comprobar.cjs arquitectura,seguridad --deudas
 node --test tools/probar_web.cjs
 ```
 
-El comprobador oficial 2.3.0 y el workflow de PR están preparados en `.github/biblias/` y `.github/workflows/`. Los seis avisos SEG-002 de plantillas HTML son falsos positivos de la heurística SQL; no son deudas registradas. El [informe de auditoría vigente](docs/auditoria/AUDITORIA-2026-12-01.md) distingue hallazgos manuales de comprobaciones automáticas. El [informe de arranque](docs/arquitectura/DEUDAS-BIBLIAS-2.0.md) conserva los hallazgos anteriores. El [cierre de correcciones](docs/arquitectura/CIERRE-BIBLIAS-2.0.md) explica la separación real de módulos, la compatibilidad con los guardados y los casos de regresión verificados. El paso `revision` necesita historial Git y un commit de revisión real. El check remoto y la protección de rama solo entran en vigor cuando se publique y configure el repositorio.
+El comprobador y el workflow de PR están en `.github/biblia/comprobar.cjs` y `.github/workflows/biblia.yml`. Los seis avisos SEG-002 de plantillas HTML son falsos positivos de la heurística SQL. El [informe de auditoría vigente](docs/auditoria/AUDITORIA-2026-12-01.md) distingue hallazgos manuales de comprobaciones automáticas. El [informe de arranque](docs/arquitectura/DEUDAS-BIBLIAS-2.0.md) conserva los hallazgos anteriores. El [cierre de correcciones](docs/arquitectura/CIERRE-BIBLIAS-2.0.md) explica la separación real de módulos, la compatibilidad con los guardados y los casos de regresión verificados. El paso `revision` necesita historial Git y un commit de revisión real. Al incorporar el workflow a GitHub, la protección de `main` debe exigir el check `biblia / manual`.
 
 The Bazaar y las ilustraciones de las cartas pertenecen a sus respectivos titulares. Proyecto de aficionados independiente.
