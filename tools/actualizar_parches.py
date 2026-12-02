@@ -14,7 +14,7 @@ DESTINO = Path(__file__).resolve().parents[1] / "app/conceptos/parches.cjs"
 RSS = "https://store.steampowered.com/feeds/news/app/1617400/"
 HISTORIAL = "https://store.steampowered.com/news/app/1617400"
 LIMITE_BYTES = 2 * 1024 * 1024
-TITULO_PARCHE = re.compile(r"^(?:the bazaar\s+)?patch(?: notes)?\s+\d+\.\d+\b", re.I)
+TITULO_PARCHE = re.compile(r"^(?:the bazaar\s+)?(?:patch(?: notes)?\s+\d+\.\d+\b|hotfix\b)", re.I)
 ENLACE_NOTA = re.compile(re.escape(HISTORIAL) + r"/view/([0-9]{1,24})")
 
 

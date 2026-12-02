@@ -10,6 +10,6 @@
 
 **Seguridad.** Cualquier persona puede consultar la proyección. La actualización editorial obtiene un RSS público por HTTPS de un origen fijo, limita su tamaño y admite solo enlaces de notas de este juego en Steam. La web muestra el título como texto. La lista se consulta sin enviar datos de la partida a Steam.
 
-**Alcance.** La proyección incluye las entradas recientes del RSS cuyo título identifica un parche con versión. El enlace a Steam da acceso al historial y al feed en vivo. La copia acompaña a la web y al HTML autónomo.
+**Alcance.** La proyección incluye las entradas recientes del RSS cuyo título identifica un parche con versión o un hotfix. El enlace a Steam da acceso al historial y al feed en vivo. La copia acompaña a la web y al HTML autónomo.
 
 **Catálogo.** La persona delega en su lector RSS el seguimiento y las notificaciones (CAT-A18 y CAT-A19). La proyección selecciona metadatos de Steam para consulta (CAT-S12).

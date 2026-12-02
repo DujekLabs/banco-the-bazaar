@@ -511,8 +511,15 @@ def hero_change_checks(page):
 
 def patch_checks(page):
     navigate(page, "Parches")
+    assert page.locator(".top").evaluate("""el => {
+        const header = el.getBoundingClientRect();
+        return [...el.querySelectorAll('nav a')].every(link => {
+            const rect = link.getBoundingClientRect();
+            return rect.top >= header.top && rect.bottom <= header.bottom;
+        });
+    }"""), "La navegación sale de la cabecera"
     feed = page.locator("#parches")
-    expect(feed.get_by_role("link", name="Suscribirse al RSS oficial")).to_have_attribute(
+    expect(feed.get_by_role("link", name="Abrir el RSS oficial")).to_have_attribute(
         "href", "https://store.steampowered.com/feeds/news/app/1617400/")
     expect(feed.get_by_role("link", name="Ver historial en Steam")).to_have_attribute(
         "href", "https://store.steampowered.com/news/app/1617400")
@@ -636,6 +643,9 @@ def main():
             for name, width in VIEWPORTS.items():
                 with isolated_page(browser, origin, width) as page:
                     browser_scenario(page, origin, width, args.capturas, name)
+            with isolated_page(browser, origin, 800) as page:
+                page.goto(origin + "/index.html", wait_until="load")
+                patch_checks(page)
             with isolated_page(browser, origin, VIEWPORTS["escritorio"]) as page:
                 portable_scenario(page, origin, args.capturas)
             with isolated_page(browser, origin, VIEWPORTS["estrecho"]) as page:

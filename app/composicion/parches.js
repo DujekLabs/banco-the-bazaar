@@ -8,5 +8,5 @@ function parchesView(){
  $("#parches").innerHTML=`<div class="page-head"><h1>Parches oficiales</h1></div>
  <div class="panel patch-feed"><p>Notas de Tempo en Steam. Consulta del <time datetime="${esc(parches.consultado)}">${fechaDeParche.format(new Date(parches.consultado))}</time>.</p>
  <ul class="patch-list">${notas}</ul>
- <div class="patch-links"><a href="${esc(parches.historial)}">Ver historial en Steam</a><a href="${esc(parches.rss)}">Suscribirse al RSS oficial</a></div></div>`;
+ <div class="patch-links"><a href="${esc(parches.historial)}">Ver historial en Steam</a><a href="${esc(parches.rss)}">Abrir el RSS oficial</a></div></div>`;
 }

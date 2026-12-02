@@ -518,9 +518,24 @@ module.exports = {
       "publicado": "2026-10-28T15:35:40+00:00"
     },
     {
+      "titulo": "Hotfix 19.3",
+      "enlace": "https://store.steampowered.com/news/app/1617400/view/674009530499076762",
+      "publicado": "2026-10-23T17:32:32+00:00"
+    },
+    {
+      "titulo": "Hotfix + PTR Update",
+      "enlace": "https://store.steampowered.com/news/app/1617400/view/674008262454021333",
+      "publicado": "2026-10-13T18:44:39+00:00"
+    },
+    {
       "titulo": "Patch 19.0",
       "enlace": "https://store.steampowered.com/news/app/1617400/view/674008262454018712",
       "publicado": "2026-10-07T18:18:26+00:00"
+    },
+    {
+      "titulo": "Hotfix 18.3",
+      "enlace": "https://store.steampowered.com/news/app/1617400/view/708909256508702851",
+      "publicado": "2026-09-16T15:56:02+00:00"
     },
     {
       "titulo": "Patch 18.0: Music Mayhem",
@@ -2059,7 +2074,7 @@ function parchesView(){
  $("#parches").innerHTML=`<div class="page-head"><h1>Parches oficiales</h1></div>
  <div class="panel patch-feed"><p>Notas de Tempo en Steam. Consulta del <time datetime="${esc(parches.consultado)}">${fechaDeParche.format(new Date(parches.consultado))}</time>.</p>
  <ul class="patch-list">${notas}</ul>
- <div class="patch-links"><a href="${esc(parches.historial)}">Ver historial en Steam</a><a href="${esc(parches.rss)}">Suscribirse al RSS oficial</a></div></div>`;
+ <div class="patch-links"><a href="${esc(parches.historial)}">Ver historial en Steam</a><a href="${esc(parches.rss)}">Abrir el RSS oficial</a></div></div>`;
 }
 
 // composicion/inicio.js
