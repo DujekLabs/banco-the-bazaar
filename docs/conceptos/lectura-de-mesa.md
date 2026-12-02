@@ -12,7 +12,7 @@ Interpretar (disposición, héroe, temperaturas) → vecinos, estados efectivos 
 
 Ordenar (objetos de mesa, rarezas) → grupos por tiempo base de activación, y piezas sin tiempo base por separado. Solo se incluye el tiempo cuando hay efecto activo y un enfriamiento numérico en el banco. Los empates se conservan como grupo, no como una predicción de prioridad.
 
-Consultar grafo (disposición) → un nodo por instancia de mesa y habilidad, incluidas las que no tienen conexiones reconocidas, y una arista por cada par origen/destino de cada relación dirigida. Las relaciones con varios destinos conservan su texto y agrupación; las posibles se distinguen de las relaciones de destino reconocido. El baúl no interviene en la lucha. La vista muestra fichas con su variante real, permite consultarlas y resaltar las aristas de una pieza sin modificar la partida. El grafo se recalcula al mover, mejorar, adquirir o retirar una pieza.
+Consultar grafo (disposición) → un nodo por instancia de mesa y habilidad, incluidas las que no tienen conexiones reconocidas, y una arista por cada par origen/destino de cada relación dirigida. Las relaciones con varios destinos conservan su texto y agrupación. La vista permite seleccionar una instancia y consultar qué recibe, a qué afecta y sus efectos propios. Cada conexión indica la pieza, su posición cuando corresponde, el efecto y si es condicional. La ficha se abre con su variante real. El detalle de todas las relaciones sigue disponible en un desplegable. La consulta se recalcula al mover, mejorar, adquirir o retirar una pieza.
 
 ## Prueba de comportamiento
 

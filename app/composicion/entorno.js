@@ -48,8 +48,23 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"
 const enchantNames={Golden:"Dorado",Heavy:"Pesado",Icy:"Helado",Turbo:"Turbo",Shielded:"Escudado",Restorative:"Restaurador",Toxic:"Tóxico",Fiery:"Ardiente",Shiny:"Brillante",Deadly:"Letal",Radiant:"Radiante",Obsidian:"Obsidiana",Mossy:"Musgoso"};
 const glyphs={cards:'<rect x="6" y="5" width="12" height="15" rx="2"/><path d="m5 7-2 1 2 12m14-13 2 1-1 11m-8-11 2 3-2 3-2-3z"/>',board:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M8 6v12m8-12v12"/>',book:'<path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1zM12 6v14"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',filter:'<path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',left:'<path d="m14 5-7 7 7 7"/>',right:'<path d="m9 5 7 7-7 7"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',star:'<path d="m12 2 2.5 6.5 7 .5-5.5 4.5 1.7 7-5.7-3.9L6.3 21 8 14 2.5 9l7-.5z"/>',case:'<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M8 8V4h8v4M3 13h18"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',spark:'<path d="m12 2 3.1 6.9L22 12l-6.9 3.1L12 22l-3.1-6.9L2 12l6.9-3.1z"/>',plus:'<path d="M12 4v16M4 12h16"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',check:'<path d="m4 12 5 5L20 6"/>',trophy:'<path d="M7 3h10v5c0 5-3 7-5 7s-5-2-5-7zm0 2H3v2c0 3 2 4 5 4m9-6h4v2c0 3-2 4-5 4m-4 4v5m-4 1h8"/>'};
 function icon(name){return `<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${glyphs[name]||""}</svg>`;}
-function art(c,cls="",lazy=true){return `<img class="${cls}" data-art="${c.id}" alt="" ${lazy?'loading="lazy"':''} decoding="async">`;}
-function paintArt(container){container.querySelectorAll("img[data-art]:not([src])").forEach(img=>{img.src=cards.get(img.dataset.art).img;});}
+function art(c,cls="",lazy=true){return `<img class="${cls}" data-art="${esc(c.id)}" alt="" ${lazy?'loading="lazy"':''} decoding="async">`;}
+function showArtError(img){
+ img.hidden=true;
+ const placeholder=img.nextElementSibling;
+ if(!placeholder?.classList.contains("art-placeholder"))return;
+ if(!cards.get(img.dataset.art).artePendiente){
+  placeholder.textContent="Sin imagen";
+  img.closest("button")?.setAttribute("aria-description","No se pudo cargar la imagen");
+ }
+ placeholder.hidden=false;
+}
+function paintArt(container){
+ for(const img of container.querySelectorAll("img[data-art]:not([src])")){
+  img.addEventListener("error",()=>showArtError(img),{once:true});
+  img.src=cards.get(img.dataset.art).img;
+ }
+}
 function options(list,selected){return list.map(entry=>{const [v,label]=Array.isArray(entry)?entry:[entry,entry];return `<option value="${esc(v)}" ${selected===v?"selected":""}>${esc(label)}</option>`;}).join("");}
 function groups(c){if(c.heroes.includes("Common"))return "Común"; const h=c.heroes.filter(x=>heroesDisponibles.includes(x));return h.join(" · ");}
 function preset(def){

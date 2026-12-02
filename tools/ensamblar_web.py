@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 APP=ROOT/"app"
-FRAGMENTOS=("entorno.js","catalogo.js","lectura-vista.js","mesa.js","fichas.js","rutas-vista.js","inicio.js")
+FRAGMENTOS=("entorno.js","catalogo.js","lectura-vista.js","mesa.js","fichas.js","rutas-vista.js","parches.js","inicio.js")
 
 def ensamblar(datos=None):
     modules=[APP/"datos.js",*sorted((APP/"comunes").glob("*.cjs")),*sorted((APP/"conceptos").glob("*.cjs")),*sorted((APP/"sincronizaciones").glob("*.cjs"))]

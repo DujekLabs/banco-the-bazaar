@@ -9,6 +9,7 @@
 | Archivo de builds | Conservar una copia de una partida que se pueda recuperar. | Clave de la copia e instantánea independiente con el estado de la partida al guardarla. | [Archivo de builds](archivo-de-builds.md) |
 | Build objetivo | Saber qué piezas faltan para reunir una composición elegida. | Nombre y lista de variantes buscadas, incluidas sus repeticiones. | [Build objetivo](build-objetivo.md) |
 | Ruta de build | Orientar las compras, mejoras y disposición durante una partida. | Guía editorial, etapas por huecos, ramas, objetivos, alternativas y prioridades; selección de ruta y variante. | [Ruta de build](ruta-de-build.md) |
+| Parches oficiales | Consultar los parches recientes del juego y abrir las notas de Tempo. | Proyección derivada del RSS oficial de Steam y fecha de consulta. | [Parches oficiales](parches-oficiales.md) |
 | Tus datos | Permitir exportar y borrar todos los datos propios. | Ninguna copia persistente; petición y confirmación temporales. | [Tus datos](tus-datos.md) |
 
 ## Dónde vive en el código
@@ -24,12 +25,13 @@
 | Archivo de builds | [archivo.cjs](../../app/conceptos/archivo.cjs) | Instantáneas independientes, clave local `banco-the-bazaar-v1-builds`. |
 | Build objetivo | [objetivo.cjs](../../app/conceptos/objetivo.cjs) | Requisitos propios; progreso derivado de las posesiones proyectadas. |
 | Ruta de build | [ruta.cjs](../../app/conceptos/ruta.cjs), [ruta-datos.cjs](../../app/conceptos/ruta-datos.cjs) | Guía editorial, elección y ofertas; etapa, prioridades e intenciones derivadas. |
+| Parches oficiales | [parches.cjs](../../app/conceptos/parches.cjs), [actualizar_parches.py](../../tools/actualizar_parches.py) | Copia pública generada desde el RSS de Steam. |
 | Tus datos | [tus-datos.cjs](../../app/conceptos/tus-datos.cjs) | Exportación conjunta y autorización explícita de borrado; sin almacén duplicado. |
 
-## Biblias 2.3.0
+## Biblia 3.2.0
 
-[Configuración de arquitectura](../../.biblias.json). Los diez conceptos tienen módulos con responsabilidad exclusiva. La [sincronización ejecutable](../../app/sincronizaciones/sistema.cjs) recibe las interfaces de los dueños y coordina persistencia, selección y acciones con resultado nombrado e identificador de flujo. La raíz de composición [app/composicion](../../app/composicion) monta las instancias, proyecta los datos para las vistas y traduce los eventos de la interfaz en acciones. [base.cjs](../../app/comunes/base.cjs) solo contiene primitivas genéricas.
+[Configuración de arquitectura](../../.biblia.json). Cada concepto tiene módulos con responsabilidad exclusiva. La [sincronización ejecutable](../../app/sincronizaciones/sistema.cjs) recibe las interfaces de los dueños y coordina persistencia, selección y acciones con resultado nombrado e identificador de flujo. La raíz de composición [app/composicion](../../app/composicion) monta las instancias, proyecta los datos para las vistas y traduce los eventos de la interfaz en acciones. [base.cjs](../../app/comunes/base.cjs) solo contiene primitivas genéricas.
 
-El archivo `app/aplicacion.js` es un artefacto generado reproducible por [ensamblar_web.py](../../tools/ensamblar_web.py), no el código fuente que se modifica. Mantiene cada módulo en su propio ámbito y permite abrir la web desde un fichero local. En el alcance de código fuente, la comprobación de arquitectura excluye el ensamblado generado y el código de pruebas. La configuración no registra excepciones de deuda automática. El comprobador 2.3.0 incorpora también la revisión básica de seguridad; los hallazgos manuales siguen documentados en el [informe vigente](../auditoria/AUDITORIA-2026-12-01.md).
+El archivo `app/aplicacion.js` es un artefacto generado reproducible por [ensamblar_web.py](../../tools/ensamblar_web.py). Mantiene cada módulo en su propio ámbito y permite abrir la web desde un fichero local. En el alcance de código fuente, la comprobación de arquitectura excluye el ensamblado generado y el código de pruebas. La configuración no registra excepciones de deuda automática. El comprobador incluye controles básicos de seguridad. Los hallazgos manuales siguen documentados en el [informe vigente](../auditoria/AUDITORIA-2026-12-01.md).
 
 La [auditoría de arranque](../arquitectura/DEUDAS-BIBLIAS-2.0.md) conserva las evidencias históricas. El [cierre local](../arquitectura/CIERRE-BIBLIAS-2.0.md) documenta los cambios y las verificaciones.

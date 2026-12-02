@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Comprobador del manual de estilo (plugin «biblias»): convierte reglas del manual en comprobaciones automáticas.
+// Comprobador del manual de estilo (plugin «biblia»): convierte reglas del manual en comprobaciones automáticas.
 //
 // Uso (en la carpeta del proyecto):
 //   node comprobar.cjs arquitectura   → dependencias entre conceptos, código sin dueño, registro
@@ -11,7 +11,7 @@
 //             --deudas (escribe los errores de arquitectura actuales con el formato de «deudas», para apuntarlos)
 // Sale con código 1 si hay errores (incumplimientos de reglas obligatorias) y 0 si no; los avisos no fallan.
 //
-// Configuración del proyecto: .biblias.json en la raíz (lo crea /biblias:arrancar):
+// Configuración del proyecto: .biblia.json en la raíz (lo crea /biblia:arrancar):
 // {
 //   "registro": "Docs/especificacion/REGISTRO.md",
 //   "codigo": ["src"],                                   // carpetas donde todo fichero debe tener dueño
@@ -38,7 +38,7 @@ const ref = (() => { const i = args.indexOf("--ref"); return i >= 0 ? args[i + 1
 const raiz = process.cwd();
 const hallazgos = []; // {nivel: "error"|"aviso"|"deuda", regla, fichero, linea, texto, clave}
 const anota = (nivel, regla, texto, fichero = "", linea = 0, clave = "") => hallazgos.push({ nivel, regla, texto, fichero, linea, clave });
-let deudas = []; // de .biblias.json
+let deudas = []; // de .biblia.json
 const norm = (p) => p.split(path.sep).join("/").replace(/^\.\//, "").replace(/\/+$/, "");
 
 // ---------------------------------------------------------------- arquitectura
@@ -131,19 +131,23 @@ function recorre(dir, ignorar, out) {
 let cfgCache; // undefined = sin leer · null = no hay o no vale
 function configuracion() {
   if (cfgCache !== undefined) return cfgCache;
-  const ficheroCfg = path.join(raiz, ".biblias.json");
+  let ficheroCfg = path.join(raiz, ".biblia.json");
   cfgCache = null;
+  if (!fs.existsSync(ficheroCfg) && fs.existsSync(path.join(raiz, ".biblias.json"))) {
+    ficheroCfg = path.join(raiz, ".biblias.json"); // nombre antiguo: vale, pero se avisa
+    anota("aviso", "PRO-048", "El fichero se llama .biblias.json (nombre antiguo): renómbralo a .biblia.json.", ".biblias.json");
+  }
   if (!fs.existsSync(ficheroCfg)) return null;
   try { cfgCache = JSON.parse(fs.readFileSync(ficheroCfg, "utf8")); }
-  catch (e) { anota("error", "PRO-048", ".biblias.json no es un JSON válido: " + e.message, ".biblias.json"); }
+  catch (e) { anota("error", "PRO-048", ".biblia.json no es un JSON válido: " + e.message, ".biblia.json"); }
   return cfgCache;
 }
 
 function arquitectura() {
   const cfg = configuracion();
   if (!cfg) {
-    if (!fs.existsSync(path.join(raiz, ".biblias.json")))
-      anota("aviso", "PRO-048", "El proyecto no tiene .biblias.json: no se puede comprobar la arquitectura. Créalo con /biblias:arrancar.");
+    if (!fs.existsSync(path.join(raiz, ".biblia.json")) && !fs.existsSync(path.join(raiz, ".biblias.json")))
+      anota("aviso", "PRO-048", "El proyecto no tiene .biblia.json: no se puede comprobar la arquitectura. Créalo con /biblia:arrancar.");
     return;
   }
   const gs = grupos(cfg);
@@ -161,7 +165,7 @@ function arquitectura() {
     }
   }
   for (const x of gs) for (const r of x.rutas)
-    if (!fs.existsSync(path.join(raiz, r))) anota("aviso", "PRO-048", `La ruta «${r}» del grupo «${x.nombre}» no existe.`, ".biblias.json");
+    if (!fs.existsSync(path.join(raiz, r))) anota("aviso", "PRO-048", `La ruta «${r}» del grupo «${x.nombre}» no existe.`, ".biblia.json");
 
   // Ficheros a revisar: los de todas las rutas declaradas y los de las carpetas de código
   const raices = new Set([...(cfg.codigo || []), ...gs.flatMap((g) => g.rutas)].map(norm));
@@ -195,7 +199,7 @@ function arquitectura() {
         anota("aviso", "ARQ-004", `Los comunes importan el concepto «${destino.nombre}» (${spec}): dejan de ser genéricos.`, rel, linea);
     }
   }
-  if (!revisados && !hallazgos.length) anota("aviso", "PRO-048", "No se ha encontrado ningún fichero de código en las rutas de .biblias.json.");
+  if (!revisados && !hallazgos.length) anota("aviso", "PRO-048", "No se ha encontrado ningún fichero de código en las rutas de .biblia.json.");
 }
 
 function aplicarDeudas() {
@@ -210,17 +214,18 @@ function aplicarDeudas() {
   // Con --base <rama>: las deudas solo se apuntan al arrancar; si el cambio añade alguna, es un error (lo nuevo se arregla)
   if (base) {
     let antes = [];
-    try { antes = JSON.parse(git("show", base + ":.biblias.json")).deudas || []; } catch { antes = null; }
+    try { antes = JSON.parse(git("show", base + ":.biblia.json")).deudas || []; }
+    catch { try { antes = JSON.parse(git("show", base + ":.biblias.json")).deudas || []; } catch { antes = null; } }
     if (antes) {
       const clave = (d) => [d.regla, norm(d.fichero || ""), String(d.clave || "")].join("|");
       const viejas = new Set(antes.map(clave));
       for (const d of deudas.filter((x) => !viejas.has(clave(x))))
-        anota("error", d.regla || "?", `Este cambio apunta una deuda nueva (${d.clave || ""}) en .biblias.json frente a ${base}. Las deudas solo se apuntan al arrancar: lo nuevo se arregla.`, d.fichero || "");
+        anota("error", d.regla || "?", `Este cambio apunta una deuda nueva (${d.clave || ""}) en .biblia.json frente a ${base}. Las deudas solo se apuntan al arrancar: lo nuevo se arregla.`, d.fichero || "");
     }
   }
   for (const d of deudas)
     if (!hallazgos.some((h) => igual(d, h)))
-      anota("aviso", d.regla || "?", `Deuda saldada (${d.clave || ""}): ya no aparece; quítala de «deudas» en .biblias.json.`, d.fichero || "");
+      anota("aviso", d.regla || "?", `Deuda saldada (${d.clave || ""}): ya no aparece; quítala de «deudas» en .biblia.json.`, d.fichero || "");
 }
 
 // ---------------------------------------------------------------- revisión
@@ -236,9 +241,9 @@ function revision() {
     anota("error", "PRO-056", `No se puede leer el commit «${ref}» o no tiene commit anterior.`);
     return;
   }
-  const m = mensaje.match(/^Biblias-Revisado:\s*([0-9a-f]{7,40})\s*$/m);
+  const m = mensaje.match(/^Biblias?-Revisado:\s*([0-9a-f]{7,40})\s*$/m);
   if (!m) {
-    anota("error", "PRO-056", "El último commit no es una revisión del manual. Ejecuta /biblias:revisar ($biblias:revisar en Codex): revisa, arregla y deja el commit de revisión.");
+    anota("error", "PRO-056", "El último commit no es una revisión del manual. Ejecuta /biblia:revisar ($biblia:revisar en Codex): revisa, arregla y deja el commit de revisión.");
     return;
   }
   if (!padre.startsWith(m[1]))
@@ -283,7 +288,7 @@ function ficherosDelProyecto(ignorar) {
     anda(raiz);
   }
   // Se salta a sí mismo: sus expresiones parecen las trampas que busca
-  return lista.filter((f) => !f.split("/").some((t) => ignorar.has(t)) && !f.startsWith(".github/biblias/"));
+  return lista.filter((f) => !f.split("/").some((t) => ignorar.has(t)) && !/^\.github\/biblias?\//.test(f));
 }
 
 function lineasDe(rel) {
