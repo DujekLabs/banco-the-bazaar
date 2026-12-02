@@ -99,7 +99,21 @@ const actions={
  newRun(){replaceCurrent({...emptyRun(),hero:run.hero});},
  upgradePiece:upgradeSelected,
  editPiece(){const o=selectedPiece();if(o)openCard(o.id,{...selected});},
- applyPiece(){const ctx=detail?.context;if(!ctx)return;if(!editarPartida("editar",{...ctx,tier:detail.tier,ench:detail.ench},true,true))return;cerrarDialogo();if(currentView()==="rutas")rutasView();},
+ applyPiece(){
+  const ctx=detail?.context;if(!ctx)return;
+  const desdeConexiones=Boolean(disparadorFicha?.closest?.(".synergy-graph"));
+  if(!editarPartida("editar",{...ctx,tier:detail.tier,ench:detail.ench},true,true))return;
+  cerrarDialogo();
+  const vista=currentView();
+  if(vista==="rutas")rutasView();
+  const panel=document.getElementById(vista);
+  if(desdeConexiones){
+   const nodo=[...panel.querySelectorAll("[data-graph-node]")].find(el=>el.dataset.graphNode===ctx.key);
+   if(nodo){focusGraph(nodo,run);nodo.focus();return;}
+  }
+  const pieza=[...panel.querySelectorAll("[data-piece][data-zone]")].find(el=>el.dataset.piece===ctx.key&&el.dataset.zone===ctx.zone);
+  pieza?.focus();
+ },
  removePiece(){const o=selectedPiece();if(!o||!window.confirm(`¿Quitar ${cards.get(o.id).es} de tu partida? No se moverá al baúl.`))return;const {zone,key}=selected;return mutacionUi(()=>{if(editarPartida("quitar",{zone,key},false)){selected=null;redrawInventory();}});},
  saveBuild(){if(stashBuild(run))notice(`Build guardada: ${run.name}.`);},
  export:exportRun,exportAll,exportOriginales,recargarDatos,recuperarDatos,deleteAll,
@@ -138,7 +152,7 @@ function procesarClick(el,d){
  if("slide" in d){slide=(slide+Number(d.slide)+originals.length)%originals.length;$("#escaparate").innerHTML=heroHtml();paintArt($("#escaparate"));return;}
  if("preview" in d){previewId=d.preview;go("builds");return;}
  if("kind" in d){applyFilter("kind",d.kind);return;}
- if("card" in d){openCardFromDataset(d);return;}
+ if("card" in d){openCardFromDataset(d,el);return;}
  if("tier" in d){if(cambiarFicha({tier:d.tier}))drawDetail();document.querySelector(`[data-tier="${d.tier}"]`)?.focus();return;}
  if("add" in d){addCard(d.add);return;}
  if("page" in d){

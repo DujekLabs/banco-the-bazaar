@@ -405,6 +405,19 @@ def board_checks(page, cards):
     expect(free).to_be_enabled()
     check_contrast(free)
     check_contrast(page.get_by_role("button", name="Exportar mesa", exact=True))
+    connections = page.get_by_role("region", name="Conexiones por pieza")
+    name = cards[CARD_IDS[1]]
+    node = connections.locator(".graph-pieces").get_by_role("button", name=re.compile("^" + re.escape(name)))
+    node.press("Enter")
+    connections.get_by_role("button", name="Ver ficha de " + name, exact=True).press("Enter")
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_have_accessible_description("Ya está en tu mesa.")
+    expect(dialog.get_by_text("Ya está en tu mesa.", exact=True)).to_be_visible()
+    expect(dialog.get_by_role("button", name="Añadir a la mesa")).to_have_count(0)
+    dialog.get_by_role("button", name="Guardar cambios").press("Enter")
+    expect(dialog).not_to_be_visible()
+    expect(node).to_be_focused()
+    expect(node).to_have_attribute("aria-pressed", "true")
     piece = page.get_by_role("button", name=re.compile(r"^" + re.escape(cards[CARD_IDS[0]]) + r", .*hueco 1", re.I))
     piece.click()
     expect(page.get_by_role("button", name="Mover a la izquierda")).to_be_disabled()
@@ -445,10 +458,10 @@ def builds_checks(page):
     expect(panel.get_by_role("heading", name="Afecta a")).to_be_visible()
     expect(panel.get_by_role("heading", name="Efectos propios")).to_be_visible()
     expect(panel.get_by_text("Condicional", exact=True).first).to_be_visible()
+    ficha = panel.get_by_role("button", name="Ver ficha de Dron de Propulsión a Llama")
     if page.viewport_size["width"] == 320:
         viewport = page.viewport_size
         page.set_viewport_size({"width": viewport["width"], "height": 480})
-        ficha = panel.get_by_role("button", name="Ver ficha de Dron de Propulsión a Llama")
         ficha.evaluate("el => el.scrollIntoView({block: 'center'})")
         page.clock.install()
         ficha.hover()
@@ -457,10 +470,12 @@ def builds_checks(page):
             const box = el.getBoundingClientRect();
             return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
         }"""), "La vista previa tapa el botón Ver ficha"
-        ficha.click()
-        dialog = page.get_by_role("dialog")
-        expect(dialog).to_be_visible()
-        dialog.press("Escape")
+    ficha.click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_role("button", name="Añadir a la mesa")).to_be_enabled()
+    expect(dialog.get_by_role("button", name="Guardar cambios")).to_have_count(0)
+    dialog.press("Escape")
+    if page.viewport_size["width"] == 320:
         page.set_viewport_size(viewport)
     expect(connections.locator(".graph-edge")).to_have_count(0)
     check_art(page)

@@ -128,21 +128,28 @@ window.addEventListener("scroll",e=>{if(!previewTip.contains(e.target instanceof
 function solicitudFicha(d){
  const origen={id:d.card};let mesa=run;
  if(d.routeEdit!==undefined)origen.contexto={zone:d.routeZone,key:d.routeEdit};
- else if(d.piece!==undefined){origen.pieza={zone:d.zone,key:d.piece};if(typeof currentView==="function"&&currentView()==="builds")mesa=previewRun;}
+ else if(d.piece!==undefined){
+  const pieza={zone:d.zone,key:d.piece};
+  if(currentView()==="builds"){mesa=previewRun;origen.pieza=pieza;}
+  else origen.contexto=pieza;
+ }
  else if(d.goalIndex!==undefined)origen.indiceObjetivo=Number(d.goalIndex);
- else if(d.fichaTier!==undefined||d.routeTier!==undefined){
-  origen.variante={tier:d.fichaTier??d.routeTier,ench:d.fichaEnch??d.routeEnch??""};origen.soloConsulta=true;
+ else if(d.routeTier!==undefined){
+  origen.variante={tier:d.routeTier,ench:d.routeEnch??""};origen.soloConsulta=true;
  }
  return {origen,mesa};
 }
-function abrirFichaVisible({origen,mesa}){
+let disparadorFicha=null;
+function abrirFichaVisible({origen,mesa},disparador=document.activeElement){
  closeTip();if(!abrirFicha(origen,mesa))return;drawDetail();
- if(!$("#ficha").open)$("#ficha").showModal();
+ const dialog=$("#ficha");
+ if(!dialog.open){disparadorFicha=disparador;dialog.showModal();}
 }
 function openCard(id,contexto=null,variante=null,soloConsulta=false){abrirFichaVisible({origen:{id,contexto,variante,soloConsulta},mesa:run});}
-function openCardFromDataset(d){abrirFichaVisible(solicitudFicha(d));}
+function openCardFromDataset(d,disparador){abrirFichaVisible(solicitudFicha(d),disparador);}
 function cerrarDialogo(){
  if(detail){sistema.cerrarFicha();detail=null;}
+ disparadorFicha=null;
  const dialog=$("#ficha");if(dialog.open)dialog.close();
 }
 function detailActions(c){
@@ -153,9 +160,14 @@ function detailActions(c){
  const message=fitsBoard?`Cabe en ${c.size===1?`el hueco ${pos+1}`:`los huecos ${pos+1}–${pos+c.size}`}.`:"No hay espacio contiguo para este objeto. Puedes guardarlo en el baúl.";
  return `<p class="placement-info ${fitsBoard?"fits":"does-not-fit"}">${icon(fitsBoard?"check":"board")} ${message}</p><button class="${preferStash?"outline":"primary"}" data-add="board" ${fitsBoard?"":"disabled"}>${icon("plus")} Añadir a la mesa</button><button class="${preferStash?"primary":"outline"}" data-add="stash">${icon("case")} Al baúl</button>`;
 }
+const ubicacionesFicha={board:"Ya está en tu mesa.",stash:"Ya está en tu baúl.",skills:"Ya está entre tus habilidades."};
 function drawDetail(){
- const c=cards.get(detail.id);
- $("#ficha-body").innerHTML=`<button class="dialog-x icon-btn" data-act="close" aria-label="Cerrar ficha">${icon("close")}</button><div class="detail-top"><div class="detail-img size-${c.size}">${nativeArt(c,detail.tier,false)}</div><div><div class="eyebrow">${esc(groups(c))} · ${esc(c.tipo)}</div><p class="en-name" lang="en">${esc(c.en)}</p><p class="detail-size">${c.size?`${c.size} ${c.size===1?"hueco":"huecos"} de mesa`:"Habilidad"}</p></div></div><div class="detail-body">${c.especial?'<p class="special-note">Carta especial. No se presupone que aparezca en una tienda normal.</p>':""}${c.artePendiente?'<p class="special-note">Datos mecánicos del cliente verificados; ilustración autorizada pendiente.</p>':""}<p class="detail-size">Rareza de aparición: ${esc(c.base)} · Consultar variante</p><div class="tier-tabs" aria-label="Rareza">${Object.keys(c.tiers).map(n=>`<button class="tier ${norm(n)}" data-tier="${n}" aria-pressed="${n===detail.tier}">${esc(n)}</button>`).join("")}</div>${gamePanel(c,detail.tier,detail.ench,true)}${c.nota?`<p>${esc(c.nota)}</p>`:""}${Object.keys(c.ench).length?`<label class="field">${sectionLabel("Encantamiento")}<select id="detalle-enc">${options([["","Sin encantamiento"],...Object.keys(c.ench).map(k=>[k,enchantNames[k]||k])],detail.ench)}</select></label>`:""}<details class="comparison"><summary>Comparar rarezas</summary>${Object.entries(c.tiers).map(([n,v])=>`<div><b class="rarity ${norm(n)}"><i></i>${n}</b><span>${v.segundos!=null?esc(String(v.segundos).replace(".",","))+" s · ":""}${v.efectos.map(e=>esc(e[1])).concat((c.ench[detail.ench]?.[n]||[]).map(esc)).join("<br>")}</span></div>`).join("")}</details></div><div class="detail-actions"><p class="dialog-status" role="status"></p>${detailActions(c)}</div>`;
+ const c=cards.get(detail.id),ubicacion=ubicacionesFicha[detail.context?.zone];
+ const dialog=$("#ficha");
+ if(ubicacion)dialog.setAttribute("aria-describedby","ficha-ubicacion");
+ else dialog.removeAttribute("aria-describedby");
+ const marca=ubicacion?`<p id="ficha-ubicacion" class="detail-size">${ubicacion}</p>`:"";
+ $("#ficha-body").innerHTML=`<button class="dialog-x icon-btn" data-act="close" aria-label="Cerrar ficha">${icon("close")}</button><div class="detail-top"><div class="detail-img size-${c.size}">${nativeArt(c,detail.tier,false)}</div><div><div class="eyebrow">${esc(groups(c))} · ${esc(c.tipo)}</div><p class="en-name" lang="en">${esc(c.en)}</p><p class="detail-size">${c.size?`${c.size} ${c.size===1?"hueco":"huecos"} de mesa`:"Habilidad"}</p>${marca}</div></div><div class="detail-body">${c.especial?'<p class="special-note">Carta especial. No se presupone que aparezca en una tienda normal.</p>':""}${c.artePendiente?'<p class="special-note">Datos mecánicos del cliente verificados; ilustración autorizada pendiente.</p>':""}<p class="detail-size">Rareza de aparición: ${esc(c.base)} · Consultar variante</p><div class="tier-tabs" aria-label="Rareza">${Object.keys(c.tiers).map(n=>`<button class="tier ${norm(n)}" data-tier="${n}" aria-pressed="${n===detail.tier}">${esc(n)}</button>`).join("")}</div>${gamePanel(c,detail.tier,detail.ench,true)}${c.nota?`<p>${esc(c.nota)}</p>`:""}${Object.keys(c.ench).length?`<label class="field">${sectionLabel("Encantamiento")}<select id="detalle-enc">${options([["","Sin encantamiento"],...Object.keys(c.ench).map(k=>[k,enchantNames[k]||k])],detail.ench)}</select></label>`:""}<details class="comparison"><summary>Comparar rarezas</summary>${Object.entries(c.tiers).map(([n,v])=>`<div><b class="rarity ${norm(n)}"><i></i>${n}</b><span>${v.segundos!=null?esc(String(v.segundos).replace(".",","))+" s · ":""}${v.efectos.map(e=>esc(e[1])).concat((c.ench[detail.ench]?.[n]||[]).map(esc)).join("<br>")}</span></div>`).join("")}</details></div><div class="detail-actions"><p class="dialog-status" role="status"></p>${detailActions(c)}</div>`;
  if(!c.artePendiente){
   const estadoArte=$("#ficha-body .art-placeholder");
   estadoArte.setAttribute("role","status");

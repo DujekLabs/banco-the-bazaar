@@ -1436,7 +1436,7 @@ function updateResults(){
 
 // composicion/lectura-vista.js
 function readingChip(o,editable,lugar){
- const c=cards.get(o.id),zone=c.tipo==="Habilidad"?"skills":"board";
+ const c=cards.get(o.id),zone=readingZone(c);
  const attrs=editable?`data-piece="${esc(o.key)}" data-zone="${zone}" data-locate="${esc(o.key)}" data-location="${zone}"`:graphFichaAttrs(o);
  const nombre=lugar?`Ver ficha de ${c.es}, ${o.tier}, ${lugar}`:`${c.es}, ${o.tier}`;
  return `<button class="reading-chip ${norm(o.tier)}" ${attrs} aria-label="${esc(nombre)}">${thumbArt(c,o.tier)}<span>${esc(c.es)}</span></button>`;
@@ -1445,8 +1445,9 @@ function relationHtml(relation,editable){
  const chips=os=>os.map(o=>readingChip(o,editable)).join("");
  return `<li class="relation-row relation-${relation.kind}"><div class="relation-pieces">${chips(relation.from)}</div><div class="relation-arrow"><span>${esc(relation.label)}</span>${icon("arrow")}</div><div class="relation-pieces">${chips(relation.to)}</div><p>${relation.conditional?"Posible desencadenante · ":""}${effectText(relation.text)}</p></li>`;
 }
+function readingZone(c){return c.tipo==="Habilidad"?"skills":"board";}
 function graphFichaAttrs(o){
- return `data-card="${esc(o.id)}" data-ficha-tier="${esc(o.tier)}" data-ficha-ench="${esc(o.ench||"")}"`;
+ return `data-card="${esc(o.id)}" data-piece="${esc(o.key)}" data-zone="${readingZone(cards.get(o.id))}"`;
 }
 function graphPieceLabel(piece){
  const card=cards.get(piece.id);
@@ -1786,21 +1787,28 @@ window.addEventListener("scroll",e=>{if(!previewTip.contains(e.target instanceof
 function solicitudFicha(d){
  const origen={id:d.card};let mesa=run;
  if(d.routeEdit!==undefined)origen.contexto={zone:d.routeZone,key:d.routeEdit};
- else if(d.piece!==undefined){origen.pieza={zone:d.zone,key:d.piece};if(typeof currentView==="function"&&currentView()==="builds")mesa=previewRun;}
+ else if(d.piece!==undefined){
+  const pieza={zone:d.zone,key:d.piece};
+  if(currentView()==="builds"){mesa=previewRun;origen.pieza=pieza;}
+  else origen.contexto=pieza;
+ }
  else if(d.goalIndex!==undefined)origen.indiceObjetivo=Number(d.goalIndex);
- else if(d.fichaTier!==undefined||d.routeTier!==undefined){
-  origen.variante={tier:d.fichaTier??d.routeTier,ench:d.fichaEnch??d.routeEnch??""};origen.soloConsulta=true;
+ else if(d.routeTier!==undefined){
+  origen.variante={tier:d.routeTier,ench:d.routeEnch??""};origen.soloConsulta=true;
  }
  return {origen,mesa};
 }
-function abrirFichaVisible({origen,mesa}){
+let disparadorFicha=null;
+function abrirFichaVisible({origen,mesa},disparador=document.activeElement){
  closeTip();if(!abrirFicha(origen,mesa))return;drawDetail();
- if(!$("#ficha").open)$("#ficha").showModal();
+ const dialog=$("#ficha");
+ if(!dialog.open){disparadorFicha=disparador;dialog.showModal();}
 }
 function openCard(id,contexto=null,variante=null,soloConsulta=false){abrirFichaVisible({origen:{id,contexto,variante,soloConsulta},mesa:run});}
-function openCardFromDataset(d){abrirFichaVisible(solicitudFicha(d));}
+function openCardFromDataset(d,disparador){abrirFichaVisible(solicitudFicha(d),disparador);}
 function cerrarDialogo(){
  if(detail){sistema.cerrarFicha();detail=null;}
+ disparadorFicha=null;
  const dialog=$("#ficha");if(dialog.open)dialog.close();
 }
 function detailActions(c){
@@ -1811,9 +1819,14 @@ function detailActions(c){
  const message=fitsBoard?`Cabe en ${c.size===1?`el hueco ${pos+1}`:`los huecos ${pos+1}–${pos+c.size}`}.`:"No hay espacio contiguo para este objeto. Puedes guardarlo en el baúl.";
  return `<p class="placement-info ${fitsBoard?"fits":"does-not-fit"}">${icon(fitsBoard?"check":"board")} ${message}</p><button class="${preferStash?"outline":"primary"}" data-add="board" ${fitsBoard?"":"disabled"}>${icon("plus")} Añadir a la mesa</button><button class="${preferStash?"primary":"outline"}" data-add="stash">${icon("case")} Al baúl</button>`;
 }
+const ubicacionesFicha={board:"Ya está en tu mesa.",stash:"Ya está en tu baúl.",skills:"Ya está entre tus habilidades."};
 function drawDetail(){
- const c=cards.get(detail.id);
- $("#ficha-body").innerHTML=`<button class="dialog-x icon-btn" data-act="close" aria-label="Cerrar ficha">${icon("close")}</button><div class="detail-top"><div class="detail-img size-${c.size}">${nativeArt(c,detail.tier,false)}</div><div><div class="eyebrow">${esc(groups(c))} · ${esc(c.tipo)}</div><p class="en-name" lang="en">${esc(c.en)}</p><p class="detail-size">${c.size?`${c.size} ${c.size===1?"hueco":"huecos"} de mesa`:"Habilidad"}</p></div></div><div class="detail-body">${c.especial?'<p class="special-note">Carta especial. No se presupone que aparezca en una tienda normal.</p>':""}${c.artePendiente?'<p class="special-note">Datos mecánicos del cliente verificados; ilustración autorizada pendiente.</p>':""}<p class="detail-size">Rareza de aparición: ${esc(c.base)} · Consultar variante</p><div class="tier-tabs" aria-label="Rareza">${Object.keys(c.tiers).map(n=>`<button class="tier ${norm(n)}" data-tier="${n}" aria-pressed="${n===detail.tier}">${esc(n)}</button>`).join("")}</div>${gamePanel(c,detail.tier,detail.ench,true)}${c.nota?`<p>${esc(c.nota)}</p>`:""}${Object.keys(c.ench).length?`<label class="field">${sectionLabel("Encantamiento")}<select id="detalle-enc">${options([["","Sin encantamiento"],...Object.keys(c.ench).map(k=>[k,enchantNames[k]||k])],detail.ench)}</select></label>`:""}<details class="comparison"><summary>Comparar rarezas</summary>${Object.entries(c.tiers).map(([n,v])=>`<div><b class="rarity ${norm(n)}"><i></i>${n}</b><span>${v.segundos!=null?esc(String(v.segundos).replace(".",","))+" s · ":""}${v.efectos.map(e=>esc(e[1])).concat((c.ench[detail.ench]?.[n]||[]).map(esc)).join("<br>")}</span></div>`).join("")}</details></div><div class="detail-actions"><p class="dialog-status" role="status"></p>${detailActions(c)}</div>`;
+ const c=cards.get(detail.id),ubicacion=ubicacionesFicha[detail.context?.zone];
+ const dialog=$("#ficha");
+ if(ubicacion)dialog.setAttribute("aria-describedby","ficha-ubicacion");
+ else dialog.removeAttribute("aria-describedby");
+ const marca=ubicacion?`<p id="ficha-ubicacion" class="detail-size">${ubicacion}</p>`:"";
+ $("#ficha-body").innerHTML=`<button class="dialog-x icon-btn" data-act="close" aria-label="Cerrar ficha">${icon("close")}</button><div class="detail-top"><div class="detail-img size-${c.size}">${nativeArt(c,detail.tier,false)}</div><div><div class="eyebrow">${esc(groups(c))} · ${esc(c.tipo)}</div><p class="en-name" lang="en">${esc(c.en)}</p><p class="detail-size">${c.size?`${c.size} ${c.size===1?"hueco":"huecos"} de mesa`:"Habilidad"}</p>${marca}</div></div><div class="detail-body">${c.especial?'<p class="special-note">Carta especial. No se presupone que aparezca en una tienda normal.</p>':""}${c.artePendiente?'<p class="special-note">Datos mecánicos del cliente verificados; ilustración autorizada pendiente.</p>':""}<p class="detail-size">Rareza de aparición: ${esc(c.base)} · Consultar variante</p><div class="tier-tabs" aria-label="Rareza">${Object.keys(c.tiers).map(n=>`<button class="tier ${norm(n)}" data-tier="${n}" aria-pressed="${n===detail.tier}">${esc(n)}</button>`).join("")}</div>${gamePanel(c,detail.tier,detail.ench,true)}${c.nota?`<p>${esc(c.nota)}</p>`:""}${Object.keys(c.ench).length?`<label class="field">${sectionLabel("Encantamiento")}<select id="detalle-enc">${options([["","Sin encantamiento"],...Object.keys(c.ench).map(k=>[k,enchantNames[k]||k])],detail.ench)}</select></label>`:""}<details class="comparison"><summary>Comparar rarezas</summary>${Object.entries(c.tiers).map(([n,v])=>`<div><b class="rarity ${norm(n)}"><i></i>${n}</b><span>${v.segundos!=null?esc(String(v.segundos).replace(".",","))+" s · ":""}${v.efectos.map(e=>esc(e[1])).concat((c.ench[detail.ench]?.[n]||[]).map(esc)).join("<br>")}</span></div>`).join("")}</details></div><div class="detail-actions"><p class="dialog-status" role="status"></p>${detailActions(c)}</div>`;
  if(!c.artePendiente){
   const estadoArte=$("#ficha-body .art-placeholder");
   estadoArte.setAttribute("role","status");
@@ -2179,7 +2192,21 @@ const actions={
  newRun(){replaceCurrent({...emptyRun(),hero:run.hero});},
  upgradePiece:upgradeSelected,
  editPiece(){const o=selectedPiece();if(o)openCard(o.id,{...selected});},
- applyPiece(){const ctx=detail?.context;if(!ctx)return;if(!editarPartida("editar",{...ctx,tier:detail.tier,ench:detail.ench},true,true))return;cerrarDialogo();if(currentView()==="rutas")rutasView();},
+ applyPiece(){
+  const ctx=detail?.context;if(!ctx)return;
+  const desdeConexiones=Boolean(disparadorFicha?.closest?.(".synergy-graph"));
+  if(!editarPartida("editar",{...ctx,tier:detail.tier,ench:detail.ench},true,true))return;
+  cerrarDialogo();
+  const vista=currentView();
+  if(vista==="rutas")rutasView();
+  const panel=document.getElementById(vista);
+  if(desdeConexiones){
+   const nodo=[...panel.querySelectorAll("[data-graph-node]")].find(el=>el.dataset.graphNode===ctx.key);
+   if(nodo){focusGraph(nodo,run);nodo.focus();return;}
+  }
+  const pieza=[...panel.querySelectorAll("[data-piece][data-zone]")].find(el=>el.dataset.piece===ctx.key&&el.dataset.zone===ctx.zone);
+  pieza?.focus();
+ },
  removePiece(){const o=selectedPiece();if(!o||!window.confirm(`¿Quitar ${cards.get(o.id).es} de tu partida? No se moverá al baúl.`))return;const {zone,key}=selected;return mutacionUi(()=>{if(editarPartida("quitar",{zone,key},false)){selected=null;redrawInventory();}});},
  saveBuild(){if(stashBuild(run))notice(`Build guardada: ${run.name}.`);},
  export:exportRun,exportAll,exportOriginales,recargarDatos,recuperarDatos,deleteAll,
@@ -2218,7 +2245,7 @@ function procesarClick(el,d){
  if("slide" in d){slide=(slide+Number(d.slide)+originals.length)%originals.length;$("#escaparate").innerHTML=heroHtml();paintArt($("#escaparate"));return;}
  if("preview" in d){previewId=d.preview;go("builds");return;}
  if("kind" in d){applyFilter("kind",d.kind);return;}
- if("card" in d){openCardFromDataset(d);return;}
+ if("card" in d){openCardFromDataset(d,el);return;}
  if("tier" in d){if(cambiarFicha({tier:d.tier}))drawDetail();document.querySelector(`[data-tier="${d.tier}"]`)?.focus();return;}
  if("add" in d){addCard(d.add);return;}
  if("page" in d){

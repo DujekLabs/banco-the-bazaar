@@ -1,5 +1,5 @@
 function readingChip(o,editable,lugar){
- const c=cards.get(o.id),zone=c.tipo==="Habilidad"?"skills":"board";
+ const c=cards.get(o.id),zone=readingZone(c);
  const attrs=editable?`data-piece="${esc(o.key)}" data-zone="${zone}" data-locate="${esc(o.key)}" data-location="${zone}"`:graphFichaAttrs(o);
  const nombre=lugar?`Ver ficha de ${c.es}, ${o.tier}, ${lugar}`:`${c.es}, ${o.tier}`;
  return `<button class="reading-chip ${norm(o.tier)}" ${attrs} aria-label="${esc(nombre)}">${thumbArt(c,o.tier)}<span>${esc(c.es)}</span></button>`;
@@ -8,8 +8,9 @@ function relationHtml(relation,editable){
  const chips=os=>os.map(o=>readingChip(o,editable)).join("");
  return `<li class="relation-row relation-${relation.kind}"><div class="relation-pieces">${chips(relation.from)}</div><div class="relation-arrow"><span>${esc(relation.label)}</span>${icon("arrow")}</div><div class="relation-pieces">${chips(relation.to)}</div><p>${relation.conditional?"Posible desencadenante · ":""}${effectText(relation.text)}</p></li>`;
 }
+function readingZone(c){return c.tipo==="Habilidad"?"skills":"board";}
 function graphFichaAttrs(o){
- return `data-card="${esc(o.id)}" data-ficha-tier="${esc(o.tier)}" data-ficha-ench="${esc(o.ench||"")}"`;
+ return `data-card="${esc(o.id)}" data-piece="${esc(o.key)}" data-zone="${readingZone(cards.get(o.id))}"`;
 }
 function graphPieceLabel(piece){
  const card=cards.get(piece.id);

@@ -744,7 +744,7 @@ test("el mapa contiene cada instancia y conserva el detalle textual de todas las
  assert.match(html,/Condicional/);
  assert.doesNotMatch(html,/class="graph-edge/);
  assert.match(html,/Corazón de Dragón/);
- assert.match(html,/data-ficha-tier="Legendaria"/);
+ assert.match(html,/data-card="[^"]+" data-piece="[^"]+" data-zone="board"/);
  assert.match(html,/Detalle de relaciones/);
 });
 test("despegues y aterrizajes propios disparan los efectos de escalado de la ruta",()=>{
@@ -792,13 +792,39 @@ test("los marcos mantienen su relación de aspecto y los objetos llenan la abert
 
 test("una build guardada abre el grafo de su propia instantánea, no el inventario actual",()=>{
  const run=app("mesa");
- const r=run(`(()=>{const o=editarPartida('añadir',{id:routeCard('disc').id,zona:'board'},false);sistema.guardarBuild();refrescarDatos();editarPartida('quitar',{zone:'board',key:o.adquirida.key},false);previewId=saved[0].key;buildsView();return [run.board.length,previewRun.board.length,$('#builds').innerHTML.includes('data-graph-node="'+o.adquirida.key+'"'),$('#builds').innerHTML.includes('data-ficha-tier')];})()`);
+ const r=run(`(()=>{const o=editarPartida('añadir',{id:routeCard('disc').id,zona:'board'},false);sistema.guardarBuild();refrescarDatos();editarPartida('quitar',{zone:'board',key:o.adquirida.key},false);previewId=saved[0].key;buildsView();return [run.board.length,previewRun.board.length,$('#builds').innerHTML.includes('data-graph-node="'+o.adquirida.key+'"'),$('#builds').innerHTML.includes('data-card="'+o.adquirida.id+'" data-piece="'+o.adquirida.key+'"')];})()`);
  assert.deepEqual(Array.from(r),[0,1,true,true]);
 });
-test("consultar una ficha del grafo conserva la variante y no ofrece añadir a la partida",()=>{
+test("consultar una recomendación de ruta conserva la variante y no ofrece añadir a la partida",()=>{
  const run=app("rutas");
  const r=run(`(()=>{const c=routeCard('disc'),before=JSON.stringify(run);openCard(c.id,null,{tier:'Oro',ench:'Shiny'},true);return [detail.tier,detail.ench,detail.routeInspect,detailActions(c).includes('Cerrar ficha'),!detailActions(c).includes('data-add'),JSON.stringify(run)===before];})()`);
  assert.deepEqual(Array.from(r),['Oro','Shiny',true,true,true,true]);
+});
+test("la ficha de Conexiones de la mesa guarda cambios en la misma instancia",()=>{
+ const ejecutar=app("mesa");
+ const r=ejecutar(`(()=>{
+  const c=routeCard('disc'),{adquirida}=editarPartida('añadir',{id:c.id,tier:'Oro',ench:'Shiny',zona:'board'},false);
+  procesarClick(null,{card:c.id,piece:adquirida.key,zone:'board'});
+  const html=$('#ficha-body').innerHTML;
+  const apertura=[detail.tier,detail.ench,html.includes('Ya está en tu mesa.'),html.includes('Guardar cambios'),html.includes('data-add')];
+  cambiarFicha({ench:''});procesarClick(null,{act:'applyPiece'});
+  return [...apertura,run.board.length,run.board[0].key===adquirida.key,run.board[0].ench];
+ })()`);
+ assert.deepEqual(Array.from(r),["Oro","Shiny",true,true,false,1,true,""]);
+});
+test("la ficha de Conexiones de una build añade su variante a la mesa actual",()=>{
+ const ejecutar=app("builds");
+ const r=ejecutar(`(()=>{
+  previewId=originals[1].id;buildsView();
+  const o=previewRun.board.find(p=>cards.get(p.id).en==='Flame Jet Drone');
+  procesarClick(null,{card:o.id,piece:o.key,zone:'board'});
+  const html=$('#ficha-body').innerHTML;
+  const apertura=[detail.tier===o.tier,detail.ench===o.ench,html.includes('Añadir a la mesa'),run.board.length];
+  procesarClick(null,{add:'board'});
+  const añadida=run.board[0];
+  return [...apertura,run.board.length,añadida.id===o.id,añadida.tier===o.tier,añadida.ench===o.ench];
+ })()`);
+ assert.deepEqual(Array.from(r),[true,true,true,0,1,true,true,true]);
 });
 test("el selector de conexiones muestra solo el panel de la pieza elegida",()=>{
  const run=app();
@@ -1121,7 +1147,7 @@ test("E-03: una ficha modificada mientras espera el bloqueo invalida la intenci�
 });
 test("E-03: el bundle consulta y cierra ficha desde los manejadores reales de interfaz",()=>{
  const r=app("catalogo",{},'web'),c=require('../app/datos.js').cartas.find(c=>c.tipo==='Objeto'&&c.tiers.Plata);
- r(`emitirDocumento('click',{target:{closest:()=>({dataset:{card:'${c.id}',fichaTier:'Plata'}})}})`);
+ r(`emitirDocumento('click',{target:{closest:()=>({dataset:{card:'${c.id}',routeTier:'Plata'}})}})`);
  assert.equal(r(`document.querySelector('#ficha').open`),true);assert.match(r(`document.querySelector('#ficha-body').innerHTML`),/game-panel plata/);
  r(`emitirDocumento('click',{target:{closest:()=>({dataset:{act:'close'}})}})`);assert.equal(r(`document.querySelector('#ficha').open`),false);
 });
