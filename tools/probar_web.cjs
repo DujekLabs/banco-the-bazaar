@@ -385,8 +385,9 @@ test("la guía adelanta la mesa recomendada y la compra y conserva el acceso a m
  assert.match(html,/No hay objetos en la mesa/);
 });
 
-test("el bundle que abre index.html inicia las cuatro vistas sin variables de dominio globales",()=>{
- for(const [view,label] of [["catalogo","Catálogo"],["mesa","Mi mesa"],["builds","Builds"],["rutas","Mesa recomendada"]]){
+const vistasWeb=[["catalogo","Catálogo"],["mesa","Mi mesa"],["builds","Builds"],["rutas","Mesa recomendada"],["parches","Parches oficiales"]];
+test("el bundle que abre index.html inicia las cinco vistas sin variables de dominio globales",()=>{
+ for(const [view,label] of vistasWeb){
   const ejecutar=app(view,{},"web");
   const r=ejecutar(`[document.getElementById('${view}').innerHTML,typeof window.BANCO,typeof window.run, typeof window.routeGuide]`);
   assert.ok(r[0].includes(label),view);
@@ -461,9 +462,9 @@ test("las cifras de Dooley heredan atributos, expresan su unidad y redondean los
  })()`);
  assert.deepEqual(JSON.parse(JSON.stringify(salida)),["Tus ítems ganan 8 de daño",["Tus ítems ganan 2 de veneno","Tus ítems ganan 3 de veneno","Tus ítems ganan 5 de veneno","Tus ítems ganan 6 de veneno"],"Esto y los ítems de Escudo a la derecha ganan 15 de escudo","Cuando usas otro Amigo, Dinosaurio o Reliquia, esto gana 100 de daño.",6,"Cuando usas un Tech adyacente → carga esto 2 segundos","Al inicio de cada día → un ítem gana permanentemente 0,1 s de duración de Congelación"]);
 });
-test("el HTML autónomo arranca sus cuatro vistas con imágenes incrustadas",()=>{
+test("el HTML autónomo arranca sus cinco vistas con imágenes incrustadas",()=>{
  assert.ok(fs.existsSync(path.join(raiz,"Banco-The-Bazaar.html")),"Genera antes el HTML autónomo: python tools/preparar_web.py --portatil Banco-The-Bazaar.html");
- for(const [view,label] of [["catalogo","Catálogo"],["mesa","Mi mesa"],["builds","Builds"],["rutas","Mesa recomendada"]]){
+ for(const [view,label] of vistasWeb){
   const ejecutar=app(view,{},"portatil");
   assert.ok(ejecutar(`document.getElementById('${view}').innerHTML`).includes(label),view);
  }
@@ -731,13 +732,17 @@ test("el grafo incluye cada instancia de mesa y habilidad y excluye el baúl",()
  const r=run(`(()=>{const p=preset(originals[0]);p.stash.push(piece(routeCard('disc')));const g=graphData(p);return [g.nodes.length,p.board.length+p.skills.length,new Set(g.nodes.map(n=>n.key)).size,g.nodes.some(n=>n.key===p.stash[0].key),g.edges.every(e=>g.nodes.some(n=>n.key===e.from)&&g.nodes.some(n=>n.key===e.to)),g.edges.length===g.relations.reduce((n,r)=>n+r.from.length*r.to.length,0)];})()`);
  assert.deepEqual(Array.from(r),[10,10,10,false,true,true]);
 });
-test("el grafo contiene la ficha de cada instancia y el detalle textual de todas las relaciones",()=>{
+test("el mapa contiene cada instancia y conserva el detalle textual de todas las relaciones",()=>{
  const run=app();
  const html=run(`readingPanel(preset(originals[1]),false)`);
- assert.match(html,/Grafo de sinergias/);
+ assert.match(html,/Conexiones por pieza/);
  assert.match(html,/class="synergy-graph/);
- assert.match(html,/class="graph-edge/);
- assert.match(html,/data-graph-focus/);
+ assert.match(html,/data-graph-connections/);
+ assert.match(html,/Recibe de/);
+ assert.match(html,/Afecta a/);
+ assert.match(html,/Efectos propios/);
+ assert.match(html,/Condicional/);
+ assert.doesNotMatch(html,/class="graph-edge/);
  assert.match(html,/Corazón de Dragón/);
  assert.match(html,/data-ficha-tier="Legendaria"/);
  assert.match(html,/Detalle de relaciones/);
@@ -795,14 +800,17 @@ test("consultar una ficha del grafo conserva la variante y no ofrece añadir a l
  const r=run(`(()=>{const c=routeCard('disc'),before=JSON.stringify(run);openCard(c.id,null,{tier:'Oro',ench:'Shiny'},true);return [detail.tier,detail.ench,detail.routeInspect,detailActions(c).includes('Cerrar ficha'),!detailActions(c).includes('data-add'),JSON.stringify(run)===before];})()`);
  assert.deepEqual(Array.from(r),['Oro','Shiny',true,true,true,true]);
 });
-test("el resaltado del grafo aísla las aristas de la ficha seleccionada y permite restaurarlas",()=>{
+test("el selector de conexiones muestra solo el panel de la pieza elegida",()=>{
  const run=app();
- const r=run(`(()=>{const el=(dataset)=>({dataset,hidden:false,classes:new Set(),attrs:{'aria-pressed':'false'},classList:{toggle(name,on){if(on)this.owner.classes.add(name);else this.owner.classes.delete(name);},owner:null},setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]}});
- const nodes=[el({graphNode:'a',graphName:'A'}),el({graphNode:'b',graphName:'B'}),el({graphNode:'c',graphName:'C'})],edges=[el({from:'a',to:'b',edgeLabel:'Prisa',edgeConditional:'false'}),el({from:'b',to:'c',edgeLabel:'Carga',edgeConditional:'true'})],buttons=[el({graphFocus:''}),el({graphFocus:'a'})],status={},details={};
- for(const x of [...nodes,...edges,...buttons])x.classList.owner=x;
- const root={querySelectorAll(s){return s==='.graph-edge'?edges:s==='.graph-node'?nodes:buttons},querySelector(s){return s==='.graph-status'?status:details}};buttons[1].closest=()=>root;buttons[0].closest=()=>root;
- focusGraph(buttons[1]);const selected=[edges[0].classes.has('graph-highlight'),edges[1].classes.has('graph-muted'),nodes[2].classes.has('graph-muted'),details.innerHTML.includes('Prisa')];focusGraph(buttons[0]);return [...selected,edges.every(x=>!x.classes.has('graph-muted')),details.hidden];})()`);
- assert.deepEqual(Array.from(r),[true,true,true,true,true,true]);
+ const r=run(`(()=>{const p=preset(originals[1]),keys=p.board.map(o=>o.key);
+ const buttons=keys.map(key=>({dataset:{graphNode:key},getAttribute(name){return this[name];},setAttribute(name,value){this[name]=value;}}));
+ const results={querySelectorAll(){return [];}};
+ const root={querySelectorAll(){return buttons;},querySelector(){return results;}};
+ buttons[1].closest=()=>root;
+ focusGraph(buttons[1],p);
+ return [buttons.map(b=>b['aria-pressed']),results.innerHTML.includes('data-graph-connections="'+keys[1]+'"'),
+  (results.innerHTML.match(/data-graph-connections=/g)||[]).length];})()`);
+ assert.deepEqual(JSON.parse(JSON.stringify(r)),[["false","true","false","false","false"],true,1]);
 });
 
 test("el catálogo usa el número real de huecos para dimensionar cada ficha",()=>{
@@ -810,10 +818,12 @@ test("el catálogo usa el número real de huecos para dimensionar cada ficha",()
  const r=ejecutar(`[1,2,3].map(n=>{const c=data.cartas.find(c=>c.size===n);return [catalogCard(c).includes('class="card size-'+n+'"'),nativeArt(c,c.base).includes('native-art size-'+n)]})`);
  assert.deepEqual(JSON.parse(JSON.stringify(r)),[[true,true],[true,true],[true,true]]);
 });
-test("el grafo reserva anchura proporcional a las fichas y escala las coordenadas con el hueco",()=>{
+test("las piezas de conexiones identifican los huecos ocupados y conservan la miniatura",()=>{
  const ejecutar=app();
- const r=ejecutar(`(()=>{const p={...emptyRun(),capacity:6};p.board=[1,2,3].map((n,i)=>({...piece(data.cartas.find(c=>c.size===n)),start:[0,1,3][i]}));const g=graphData(p),l=graphLayout(g.nodes,false),w=g.nodes.map(o=>l.positions.get(o.key).w);return [w[0]<w[1]&&w[1]<w[2],w[2]>=320,synergyGraph(g).includes('calc(var(--game-slot) *'),synergyGraph(g).includes('native-art size-3')];})()`);
- assert.deepEqual(Array.from(r),[true,true,true,true]);
+ const html=ejecutar(`(()=>{const p={...emptyRun(),capacity:6};p.board=[1,2,3].map((n,i)=>({...piece(data.cartas.find(c=>c.size===n)),start:[0,1,3][i]}));return synergyGraph(graphData(p));})()`);
+ for(const label of ["Hueco 1","Huecos 2–3","Huecos 4–6","native-art size-3"])assert.ok(html.includes(label));
+ assert.equal((html.match(/aria-pressed="true"/g)||[]).length,1);
+ assert.equal((html.match(/data-graph-connections=/g)||[]).length,1);
 });
 test("mesa, catálogo, baúl, ficha y grafo usan la unidad del juego; miniaturas preservan el tamaño",()=>{
  const css=fs.readFileSync(path.join(__dirname,"..","app","juego.css"),"utf8"),routes=fs.readFileSync(path.join(__dirname,"..","app","rutas.css"),"utf8");

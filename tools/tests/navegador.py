@@ -21,7 +21,7 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 SECTIONS = {"Catálogo": "Catálogo", "Mi mesa": "Mi mesa", "Builds": "Builds",
-            "Rutas": "Despegue y aterrizaje"}
+            "Rutas": "Despegue y aterrizaje", "Parches": "Parches oficiales"}
 VIEWPORTS = {"escritorio": 1440, "reflujo": 720, "estrecho": 320}
 CARD_IDS = ("Clockwork Disc", "Freefall Simulator", "Hang Glider", "Paper Airplane")
 
@@ -106,7 +106,7 @@ def navigate(page, section):
 def check_overflow(page):
     outside = page.evaluate("""() => {
       const root = document.documentElement;
-      const allowed = '.board-scroll,.route-board-scroll,.graph-scroll';
+      const allowed = '.board-scroll,.route-board-scroll';
       const overflow = [...document.querySelectorAll('body *')].filter(el => {
         if (!el.getClientRects().length || el.scrollWidth <= el.clientWidth + 2) return false;
         return /auto|scroll/.test(getComputedStyle(el).overflowX) && !el.matches(allowed);
@@ -114,7 +114,7 @@ def check_overflow(page):
       return {page: root.scrollWidth - root.clientWidth, overflow};
     }""")
     assert outside["page"] <= 2, f"La página desborda horizontalmente: {outside}"
-    assert not outside["overflow"], f"Scroll horizontal fuera de mesa/grafo: {outside}"
+    assert not outside["overflow"], f"Scroll horizontal fuera de la mesa: {outside}"
 
 
 def check_art(page):
@@ -202,6 +202,7 @@ def dooley_checks(page, captures):
     expect(page.get_by_role("button", name=re.compile(r"^Ver Arma Dillo,"))).to_have_count(0)
     card = search_card(page, "Duct Tape", "Cinta Adhesiva")
     expect(card).to_have_accessible_name(re.compile(r"Plata$"))
+    expect(card.get_by_text("Arte pendiente", exact=True)).to_be_visible()
     dialog = open_card(page, card)
     dialog.get_by_role("button", name="Oro", exact=True).click()
     expect(dialog.get_by_role("button", name="Oro", exact=True)).to_have_attribute("aria-pressed", "true")
@@ -225,6 +226,44 @@ def dooley_checks(page, captures):
     expect(page.locator('[data-act="showCores"]')).not_to_be_visible()
     expect(page.locator('.catalog-kinds [data-kind="Habilidad"]')).to_have_attribute("aria-pressed", "true")
     print("Dooley: filtro por aparición, ficha de variante y once cartas con etiqueta Núcleo comprobados")
+
+
+def image_error_checks(page, origin, captures):
+    cards = json.loads((ROOT / "banco/catalogo-es.json").read_text(encoding="utf-8-sig"))["cartas"]
+    affected = [card for card in cards if card["nombre_en"] in {"Clockwork Disc", "Some Like It Hot"}]
+    assert len(affected) == 2
+    for card in affected:
+        page.route(origin + "/banco/" + card["imagen"], lambda route:
+                   route.fulfill(status=200, content_type="image/webp", body=b"invalid webp"))
+    page.goto(origin + "/index.html", wait_until="load")
+    page.get_by_role("button", name=re.compile("^Cartas y habilidades")).click()
+    for card in affected:
+        result = search_card(page, card["nombre_en"], card["nombre"])
+        result.scroll_into_view_if_needed()
+        check_missing_art(result)
+        expect(result).to_have_accessible_description("No se pudo cargar la imagen")
+        result.click()
+        dialog = page.get_by_role("dialog")
+        expect(dialog).to_be_visible()
+        expect(dialog.get_by_role("status").filter(has_text="Sin imagen")).to_be_visible()
+        check_missing_art(dialog)
+        page.screenshot(path=captures / ("imagen-no-disponible-" + card["imagen"].split("/")[-1] + ".png"),
+                        animations="disabled")
+        dialog.press("Escape")
+    print("Imagen ilegible en objeto y habilidad: aviso accesible y contenido en el marco")
+
+
+def check_missing_art(container):
+    marker = container.get_by_text("Sin imagen", exact=True)
+    expect(marker).to_be_visible()
+    assert marker.evaluate("""el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const text = range.getBoundingClientRect();
+        const frame = el.closest('.native-art').getBoundingClientRect();
+        return text.left >= frame.left && text.right <= frame.right &&
+               text.top >= frame.top && text.bottom <= frame.bottom;
+    }"""), "El indicador de imagen no disponible desborda el marco"
 
 
 def visible_label(control):
@@ -386,14 +425,44 @@ def board_checks(page, cards):
 def builds_checks(page):
     navigate(page, "Builds")
     expect(page.get_by_role("button", name=re.compile("Mi partida"))).to_be_visible()
-    page.get_by_role("button", name=re.compile("Vuelo y quemadura", re.I)).click()
+    page.get_by_role("button", name=re.compile("Corazón de Dragón", re.I)).click()
     expect(page.get_by_role("heading", name="Mapa de sinergias")).to_be_visible()
-    expect(page.get_by_role("region", name="Grafo desplazable")).to_be_visible()
-    focus = page.get_by_role("button", name=re.compile("Resaltar conexiones de")).first
-    focus.click()
-    expect(focus).to_have_attribute("aria-pressed", "true")
-    page.get_by_role("button", name="Ver todas", exact=True).click()
-    expect(focus).to_have_attribute("aria-pressed", "false")
+    connections = page.get_by_role("region", name="Conexiones por pieza")
+    expect(connections).to_be_visible()
+    selected = connections.locator('button[data-graph-node][aria-pressed="true"]')
+    expect(selected).to_have_count(1)
+    pieces = connections.get_by_role("group", name="Piezas de la mesa y habilidades")
+    if page.viewport_size["width"] <= 560:
+        assert pieces.evaluate("el => el.clientHeight <= 200 && el.scrollHeight > el.clientHeight")
+    drone = pieces.get_by_role("button", name=re.compile("^Dron de Propulsión a Llama"))
+    drone.press("Enter")
+    expect(drone).to_be_focused()
+    expect(drone).to_have_attribute("aria-pressed", "true")
+    panel = connections.locator(".graph-connections:visible")
+    expect(panel).to_have_count(1)
+    expect(panel.get_by_role("heading", name="Dron de Propulsión a Llama")).to_be_visible()
+    expect(panel.get_by_role("heading", name="Recibe de")).to_be_visible()
+    expect(panel.get_by_role("heading", name="Afecta a")).to_be_visible()
+    expect(panel.get_by_role("heading", name="Efectos propios")).to_be_visible()
+    expect(panel.get_by_text("Condicional", exact=True).first).to_be_visible()
+    if page.viewport_size["width"] == 320:
+        viewport = page.viewport_size
+        page.set_viewport_size({"width": viewport["width"], "height": 480})
+        ficha = panel.get_by_role("button", name="Ver ficha de Dron de Propulsión a Llama")
+        ficha.evaluate("el => el.scrollIntoView({block: 'center'})")
+        page.clock.install()
+        ficha.hover()
+        page.clock.run_for(200)
+        assert ficha.evaluate("""el => {
+            const box = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        }"""), "La vista previa tapa el botón Ver ficha"
+        ficha.click()
+        dialog = page.get_by_role("dialog")
+        expect(dialog).to_be_visible()
+        dialog.press("Escape")
+        page.set_viewport_size(viewport)
+    expect(connections.locator(".graph-edge")).to_have_count(0)
     check_art(page)
     check_overflow(page)
 
@@ -440,13 +509,32 @@ def hero_change_checks(page):
     expect(page.get_by_role("button", name="Dejar de seguir")).to_have_count(0)
 
 
+def patch_checks(page):
+    navigate(page, "Parches")
+    feed = page.locator("#parches")
+    expect(feed.get_by_role("link", name="Suscribirse al RSS oficial")).to_have_attribute(
+        "href", "https://store.steampowered.com/feeds/news/app/1617400/")
+    expect(feed.get_by_role("link", name="Ver historial en Steam")).to_have_attribute(
+        "href", "https://store.steampowered.com/news/app/1617400")
+    notes = feed.locator("li")
+    assert notes.count() > 0
+    dates = []
+    for note in notes.all():
+        expect(note.get_by_role("link")).to_have_attribute(
+            "href", re.compile(r"^https://store\.steampowered\.com/news/app/1617400/view/[0-9]+$"))
+        dates.append(note.locator("time").get_attribute("datetime"))
+    assert dates == sorted(dates, reverse=True)
+    check_overflow(page)
+
+
 def browser_scenario(page, origin, width, captures, name):
     cards = fixtures()
     page.goto(origin + "/index.html", wait_until="load")
     for screen, action in (("catalogo", lambda: catalog_checks(page, cards)),
                            ("mesa", lambda: board_checks(page, cards)),
                            ("builds", lambda: builds_checks(page)),
-                           ("rutas", lambda: route_checks(page, cards))):
+                           ("rutas", lambda: route_checks(page, cards)),
+                           ("parches", lambda: patch_checks(page))):
         try:
             action()
         finally:
@@ -550,6 +638,8 @@ def main():
                     browser_scenario(page, origin, width, args.capturas, name)
             with isolated_page(browser, origin, VIEWPORTS["escritorio"]) as page:
                 portable_scenario(page, origin, args.capturas)
+            with isolated_page(browser, origin, VIEWPORTS["estrecho"]) as page:
+                image_error_checks(page, origin, args.capturas)
             with isolated_context(browser, origin, VIEWPORTS["escritorio"]) as context:
                 concurrent_tabs(context, origin, args.capturas)
         finally:

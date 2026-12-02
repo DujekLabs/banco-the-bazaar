@@ -59,6 +59,12 @@
       "rutas": [
         "app/conceptos/tus-datos.cjs"
       ]
+    },
+    "Parches oficiales": {
+      "rutas": [
+        "app/conceptos/parches.cjs",
+        "tools/actualizar_parches.py"
+      ]
     }
   },
   "sincronizaciones": {

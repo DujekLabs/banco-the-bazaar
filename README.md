@@ -16,6 +16,8 @@ El importador editorial `python tools/incorporar_dooley.py --cache <ruta a prod/
 
 Después de modificar JavaScript o CSS, ejecuta `python tools/ensamblar_web.py`: reúne los módulos sin mezclar sus ámbitos, genera `app/aplicacion.js` y actualiza la versión de las referencias. Para regenerar el HTML autónomo con imágenes integradas, instala su dependencia Python con `python -m pip install -r tools/requirements-portatil.txt` desde PyPI y ejecuta `python tools/preparar_web.py --portatil Banco-The-Bazaar.html`.
 
+Para actualizar **Parches**, ejecuta `python tools/actualizar_parches.py` y después `python tools/ensamblar_web.py`. La sección muestra una copia fechada del RSS oficial y permite seguir el feed en vivo en un lector RSS. El ensamblado y las pruebas funcionan con la copia versionada sin consultar Steam.
+
 ## Inventario de dependencias de desarrollo
 
 La aplicación web no usa paquetes JavaScript de terceros. La generación normal utiliza la biblioteca estándar de Python y las pruebas de dominio utilizan los módulos estándar de Node. El entorno de referencia de la candidata fija Python 3.12.10 y Node 24.11.1. Las dependencias Python, obtenidas de PyPI, se fijan en estos archivos:
@@ -52,7 +54,7 @@ python -m playwright install chromium
 python tools/tests/navegador.py --capturas ../bazaar-capturas
 ```
 
-En Linux, si faltan las bibliotecas de Chromium, el instalador oficial admite `python -m playwright install --with-deps chromium`. La suite Node comprueba colocaciones, selector, fichas, comparación de objetivos, lectura de sinergias, rutas y persistencia. El HTML autónomo se genera antes de las pruebas, no es un fichero versionado. El smoke de navegador utiliza perfiles vacíos y un servidor temporal en loopback: comprueba las cuatro secciones, imágenes, proporciones, desbordamientos, acciones de teclado, errores del navegador y conflictos entre dos pestañas. Las anchuras de referencia son 1440, 720 (reflujo equivalente a reducir a la mitad la anchura disponible) y 320 píxeles. No equivale a una comprobación del zoom nativo ni a una prueba humana con lector de pantalla. Las capturas son de datos de prueba, no de la partida real del usuario. La ejecución real de Chromium superó los tres anchos, el HTML autónomo y la prueba de dos pestañas en la [CI de E-05](https://github.com/DujekLabs/banco-the-bazaar/actions/runs/46671375422); las pruebas Node no sustituyen ese recorrido.
+En Linux, si faltan las bibliotecas de Chromium, el instalador oficial admite `python -m playwright install --with-deps chromium`. La suite Node comprueba colocaciones, selector, fichas, comparación de objetivos, lectura de sinergias, rutas y persistencia. El HTML autónomo se genera antes de las pruebas, no es un fichero versionado. El smoke de navegador utiliza perfiles vacíos y un servidor temporal en loopback. Comprueba las cinco secciones, imágenes, proporciones, desbordamientos, acciones de teclado, errores del navegador y conflictos entre dos pestañas. Las anchuras de referencia son 1440, 720 (reflujo equivalente a reducir a la mitad la anchura disponible) y 320 píxeles. Las capturas son de datos de prueba. La ejecución de Chromium prueba el árbol de la candidata, el HTML autónomo y el trabajo con dos pestañas. El zoom nativo y el uso de lector de pantalla humano requieren comprobaciones específicas.
 
 ## Candidata verificada (CI)
 

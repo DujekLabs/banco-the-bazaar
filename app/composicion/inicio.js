@@ -1,5 +1,5 @@
 "use strict";
-const knownViews=["catalogo","mesa","builds","rutas"];
+const knownViews=["catalogo","mesa","builds","rutas","parches"];
 function currentView(){const v=location.hash.slice(1).split("/")[0];return knownViews.includes(v)?v:"catalogo";}
 function go(view){if(location.hash==="#"+view)renderView();else location.hash=view;}
 function renderView(){
@@ -10,7 +10,7 @@ function renderView(){
   if(v===view)link.setAttribute("aria-current","page");
   else{link.removeAttribute("aria-current");section.replaceChildren();}
  }
- if(view==="catalogo")catalog();else if(view==="mesa")runEditor();else if(view==="builds")buildsView();else rutasView();
+ if(view==="catalogo")catalog();else if(view==="mesa")runEditor();else if(view==="builds")buildsView();else if(view==="rutas")rutasView();else parchesView();
  renderEstadoGuardado();window.scrollTo(0,0);
 }
 function applyFilter(k,val){
@@ -132,7 +132,7 @@ function procesarClick(el,d){
   if(d.nav==="builds"){previewId=null;if(currentView()==="builds")buildsView();}
   return;
  }
- if("graphFocus" in d){focusGraph(el);return;}
+ if("graphNode" in d){focusGraph(el,currentView()==="builds"?previewRun:run);return;}
  if("act" in d){actions[d.act]?.();return;}
  if(currentView()==="rutas"&&routeClick(d))return;
  if("slide" in d){slide=(slide+Number(d.slide)+originals.length)%originals.length;$("#escaparate").innerHTML=heroHtml();paintArt($("#escaparate"));return;}
