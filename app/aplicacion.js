@@ -512,7 +512,7 @@ module.exports={crearIntercambioBuild};
 modules['conceptos/lectura.cjs']=(module,exports,require)=>{
 "use strict";
 const {norm,porPosicion}=require("../comunes/base.cjs");
-const duraciones=Object.freeze([10,15,30]),duracionInicial=15;
+const duraciones=Object.freeze([10,15,30]),duracionInicial=15,baseMultilanzamiento=1;
 function crearLectura({fichas}){
 const cards=new Map(fichas.map(c=>[c.id,c]));
 const orderedBoard=p=>porPosicion(p.board);
@@ -549,9 +549,15 @@ const relationTags={arma:"Weapon",armas:"Weapon",herramienta:"Tool",herramientas
 function ofTypes(pieces,description,extraTags=new Map()){
  const types=description.split(/ o |, /).map(x=>x.trim());
  const sizes={"item pequeno":1,"item mediano":2,"item grande":3};
- return pieces.filter(o=>types.some(t=>t==="item"||t==="items"||
-  (sizes[t]&&cards.get(o.id).size===sizes[t])||(t==="item encantado"&&o.ench)||
-  (Object.hasOwn(relationTags,t)&&(cards.get(o.id).tags.includes(relationTags[t])||extraTags.get(o.key)?.has(relationTags[t])))));
+ return pieces.filter(o=>types.some(t=>{
+  if(t==="item"||t==="items")return true;
+  if(sizes[t])return cards.get(o.id).size===sizes[t];
+  if(t==="item encantado")return Boolean(o.ench);
+  const known=t.replace(/^items? /,"");
+  if(!Object.hasOwn(relationTags,known))return false;
+  const tag=relationTags[known];
+  return cards.get(o.id).tags.includes(tag)||extraTags.get(o.key)?.has(tag);
+ }));
 }
 function tagsPosicionales(p,board){
  const tags=new Map(),relations=[];
@@ -597,29 +603,31 @@ const distinct=items=>[...new Map(items.map(o=>[o.key,o])).values()];
 const isActive=o=>pieceEffects(o).some(([type])=>type==="Active");
 const tier=o=>cards.get(o.id).tiers[o.tier];
 const metricas=["dano","veneno","quemadura"];
-const medida={dano:"Daño",veneno:"Veneno",quemadura:"Quemadura",regeneracion:"Regeneración",municion:"Munición",multilanzamiento:"Multilanzamiento"};
-const efectoActivo=/^(?:(dano|veneno|quemadura|regeneracion):|(?:inflige|hace) (\d+) de (dano)|(?:(envenena|quema|regenera)))\s*(\d*)$/;
+const medida={dano:"Daño",curacion:"Curación",escudo:"Escudo",veneno:"Veneno",quemadura:"Quemadura",regeneracion:"Regeneración",municion:"Munición",multilanzamiento:"Multilanzamiento"};
+const efectoPorVerbo={cura:"curacion",escuda:"escudo",envenena:"veneno",quema:"quemadura",regenera:"regeneracion"};
 function cantidadActiva(line){
- const m=line.match(efectoActivo);
- if(!m)return null;
- const stat=m[1]||m[3]||{envenena:"veneno",quema:"quemadura",regenera:"regeneracion"}[m[4]];
- const amount=Number(m[2]||m[5]);
- return amount>0?{stat,amount}:null;
+ const cifra=line.match(/^(dano|curacion|escudo|veneno|quemadura|regeneracion):\s*(\d+)$/);
+ const verbo=line.match(/^(cura|escuda|envenena|quema|regenera) (\d+)$/);
+ if(cifra||verbo)return {stat:cifra?.[1]||efectoPorVerbo[verbo[1]],amount:Number((cifra||verbo)[2])};
+ const dano=line.match(/^(?:inflige|hace) (\d+) de dano$/);
+  if(dano)return {stat:"dano",amount:Number(dano[1])};
+ const salud=line.match(/^reduce la salud maxima de un enemigo en (\d+)%$/);
+ return salud?{stat:"saludmaxima",amount:Number(salud[1])}:null;
 }
 function partesDeEfecto(text){return text.split(/\n+|\.\s+/).map(parte=>parte.trim().replace(/\.$/,"")).filter(Boolean);}
 function accionesDeCarta(o){
  return pieceEffects(o).flatMap(([type,text])=>{
-  if(type!=="Active")return [];
+  if(type!=="Active"&&!(type==="Enchant"&&isActive(o)))return [];
   return partesDeEfecto(text).flatMap(parte=>{
    const line=norm(parte);
-   const condicion=line.match(/^si esto es adyacente a un item de (regeneracion|quemadura|veneno), (.+)$/);
+   const condicion=line.match(/^si esto es adyacente a un item de (regeneracion|quemadura|veneno|curacion|escudo), (.+)$/);
    const efecto=cantidadActiva(condicion?.[2]||line);
-   return efecto?[{...efecto,requiere:condicion?.[1],texto:parte}]:[];
+   return efecto?.amount>0?[{...efecto,requiere:condicion?.[1],texto:parte}]:[];
   });
  });
 }
 function contribucionesPosicionales(p){
- const board=orderedBoard(p);
+ const board=orderedBoard(p),positional=tagsPosicionales(p,board);
  const declared=new Map(board.map(o=>[o.key,accionesDeCarta(o)]));
  const effects=new Map(board.map(o=>[o.key,[]])), relations=[];
  const add=(from,to,kind,stat,amount,text,label= `+${amount} ${medida[stat]}`)=>{
@@ -648,10 +656,15 @@ function contribucionesPosicionales(p){
    }
    const multi=line.match(/^esto (?:tiene|gana) \+(\d+) (?:de )?multilanzamiento por cada (.+) adyacente$/);
    if(multi&&declared.has(source.key)){
-    const sources=ofTypes(neighbours(p,source),multi[2]);
+    const sources=ofTypes(neighbours(p,source),multi[2],positional.tags);
     add(sources,[source],"multi","multilanzamiento",Number(multi[1])*sources.length,text);
    }
-   const global=line.match(/^tus (otros )?items(?: de (veneno|quemadura))? tienen \+(\d+) de (dano|veneno|quemadura|municion maxima)$/);
+   const composicion=line.match(/^esto (?:tiene|gana) \+(\d+) (?:de )?multilanzamiento por cada otr[ao] (.+) que tengas$/);
+   if(composicion&&declared.has(source.key)){
+    const sources=ofTypes(board.filter(o=>o.key!==source.key),composicion[2],positional.tags);
+    add(sources,[source],"multi","multilanzamiento",Number(composicion[1])*sources.length,text);
+   }
+   const global=line.match(/^tus (otros )?items(?: de (veneno|quemadura))? tienen \+(\d+) de (dano|veneno|quemadura|escudo|curacion|regeneracion|municion maxima)$/);
    if(global){
     const stat=global[4]==="municion maxima"?"municion":global[4];
     const targets=board.filter(o=>(!global[1]||o.key!==source.key)&&accepts(o,stat)&&(!global[2]||accepts(o,global[2])));
@@ -665,31 +678,43 @@ function contribucionesPosicionales(p){
    }
   }
  }
- return {effects,relations};
+ return {effects,relations,positional};
+}
+function lanzamiento(piece,{effects,relations}){
+ const base=tier(piece),bonuses=relations.filter(r=>r.to.some(target=>target.key===piece.key));
+ const bonus=(kind,stat)=>bonuses.filter(r=>r.kind===kind&&r.stat===stat).reduce((total,r)=>total+r.amount,0);
+ const amounts={};
+ for(const {stat,amount} of effects.get(piece.key))amounts[stat]=(amounts[stat]||0)+amount+bonus("bonus",stat);
+ let multi=(base.multilanzamiento||baseMultilanzamiento)+bonus("multi","multilanzamiento");
+ for(const [type,text] of pieceEffects(piece)){
+  if(type!=="Enchant")continue;
+  const line=norm(text).replace(/\.$/,"");
+  const extra=line.match(/^esto tiene \+(\d+) (?:de )?multilanzamiento$/);
+  if(extra)multi+=Number(extra[1]);
+  const derived=line.match(/^(cura|escuda) igual al (dano|escudo|veneno) de este item$/);
+  if(derived&&isActive(piece)&&amounts[derived[2]]){
+   const stat=efectoPorVerbo[derived[1]];
+   amounts[stat]=(amounts[stat]||0)+amounts[derived[2]]+bonus("bonus",stat);
+  }
+ }
+ return {amounts,multi,ammo:base.municion?base.municion+bonus("bonus","municion"):null};
 }
 function estimate(p,seconds=duracionInicial){
  if(!duraciones.includes(seconds))throw new RangeError("Duración de simulación no admitida.");
- const {effects,relations}=contribucionesPosicionales(p);
+ const posicion=contribucionesPosicionales(p),{relations}=posicion;
  const totals=Object.fromEntries(metricas.map(stat=>[stat,0]));
  const timing=orderedBoard(p).filter(isActive).map(o=>{
-  const base=tier(o),bonuses=relations.filter(r=>r.to.some(target=>target.key===o.key));
-  const bonus=(kind,stat)=>bonuses.filter(r=>r.kind===kind&&r.stat===stat).reduce((sum,r)=>sum+r.amount,0);
+  const base=tier(o),{amounts,multi,ammo}=lanzamiento(o,posicion);
   const timed=Number.isFinite(base.segundos)&&base.segundos>0;
   let cycles=timed?Math.floor(seconds/base.segundos+Number.EPSILON*seconds):0;
-  if(base.municion)cycles=Math.min(cycles,base.municion+bonus("bonus","municion"));
-  const extraMulti=pieceEffects(o).filter(([type])=>type==="Enchant").reduce((sum,[,text])=>{
-   const match=norm(text).match(/^esto tiene \+(\d+) (?:de )?multilanzamiento$/);
-   return sum+(match?Number(match[1]):0);
-  },0);
-  const multi=(base.multilanzamiento||1)+bonus("multi","multilanzamiento")+extraMulti;
-  return {piece:o,cycles,multi,tick:Math.round((base.segundos||0)*1000),bonus};
+  if(ammo!==null)cycles=Math.min(cycles,ammo);
+  return {piece:o,cycles,multi,tick:Math.round((base.segundos||0)*1000),amounts};
  });
  const byKey=new Map(timing.map(o=>[o.piece.key,o]));
- const pieces=timing.map(({piece,cycles,multi,tick,bonus})=>{
+ const pieces=timing.map(({piece,cycles,multi,tick,amounts})=>{
   const growth=relations.filter(r=>r.kind==="growth"&&r.to[0].key===piece.key);
   const values=Object.fromEntries(metricas.map(stat=>{
-   const actions=effects.get(piece.key).filter(a=>a.stat===stat);
-   const sum=actions.reduce((total,a)=>total+a.amount+bonus("bonus",stat),0);
+   const sum=amounts[stat]||0;
    let count=sum*cycles*multi;
    for(const rule of growth.filter(r=>r.stat===stat&&sum>0)){
     for(let cycle=1;cycle<=cycles;cycle++)for(const source of rule.from){
@@ -728,8 +753,13 @@ function possibleUsers(p,listener,description,states,flyers,tags){
  }
  return ofTypes(pool,description,tags);
 }
-function boardRelations(p){
- const board=orderedBoard(p),states=temperatureMap(p),{tags,relations:tagRelations}=tagsPosicionales(p,board),{relations}=contribucionesPosicionales(p),flights=[],hasteTargets=[],burners=board.filter(burns);
+function analizarRelaciones(p,posicion=contribucionesPosicionales(p)){
+ const indicadores=new Map();
+ function registrarTiempo(piece,stat,seconds,conditional=false){
+  if(!indicadores.has(piece.key))indicadores.set(piece.key,[]);
+  indicadores.get(piece.key).push({stat,value:Number(seconds.replace(",",".")),conditional});
+ }
+ const board=orderedBoard(p),states=temperatureMap(p),{tags,relations:tagRelations}=posicion.positional,relations=[...posicion.relations],flights=[],hasteTargets=[],burners=board.filter(burns);
  relations.push(...tagRelations);
  const add=(from,to,kind,label,text,conditional=false)=>{
   if(from.length&&to.length)relations.push({from,to,kind,label,text,conditional});
@@ -745,13 +775,26 @@ function boardRelations(p){
    if(type==="Active"){
     const fly=flightAction(p,o,text);
     if(fly){flights.push({...fly,source:o,text});if(fly.direct)add([o],fly.targets,"flight",fly.starts&&fly.stops?"Despegue / aterrizaje":fly.starts?"Despegue":"Aterrizaje",text);}
-    const timed=line.match(/^(carga|apresura) (?:los |las |la )?(.+?) adyacentes? \d+(?:[,.]\d+)? segundos?$/);
-    if(timed){const targets=ofTypes(near,timed[2],tags);add([o],targets,timed[1]==="carga"?"charge":"haste",timed[1]==="carga"?"Carga":"Prisa",text);if(timed[1]==="apresura")hasteTargets.push({source:o,targets});}
-    const randomHaste=line.match(/^apresura (?:un item|\d+ item\(s\)) \d+(?:[,.]\d+)? segundos?$/);
-    if(randomHaste){add([o],board,"haste","Prisa · destino posible",text,true);hasteTargets.push({source:o,targets:board});}
-    if(/^apresura un item adyacente \d+(?:[,.]\d+)? (?:s|segundos?)$/.test(line)){
-    add([o],near,"haste","Prisa adyacente",text,near.length>1);hasteTargets.push({source:o,targets:near});
-   }
+    const timed=line.match(/^(carga|apresura) (?:los |las |la |un )?(.+?) adyacentes? (\d+(?:[,.]\d+)?) (?:s|segundos?)$/);
+    if(timed){
+     const prisa=timed[1]==="apresura",singular=line.startsWith("apresura un item adyacente");
+     const targets=ofTypes(near,timed[2],tags);
+     add([o],targets,prisa?"haste":"charge",prisa?(singular?"Prisa adyacente":"Prisa"):"Carga",text,singular&&targets.length>1);
+     if(prisa)hasteTargets.push({source:o,targets});
+     if(targets.some(isActive))registrarTiempo(o,prisa?"prisa":"carga",timed[3]);
+    }
+    const randomHaste=line.match(/^apresura (?:un item|\d+ item\(s\)) (\d+(?:[,.]\d+)?) (?:s|segundos?)$/);
+    if(randomHaste){
+     add([o],board,"haste","Prisa · destino posible",text,true);
+     hasteTargets.push({source:o,targets:board});
+     if(board.some(isActive))registrarTiempo(o,"prisa",randomHaste[1]);
+    }
+    const core=line.match(/^apresura tu nucleo (\d+(?:[,.]\d+)?) (?:s|segundos?)$/);
+    if(core){
+     const targets=board.filter(n=>isActive(n)&&cards.get(n.id).tags.includes("Core"));
+     add([o],targets,"haste","Prisa al núcleo",text,targets.length>1);
+     if(targets.length){registrarTiempo(o,"prisa",core[1]);hasteTargets.push({source:o,targets});}
+    }
    if(/^duplica la quemadura de un item$/.test(line))add([o],burners,"burn","Duplica quemadura",text,true);
    }
   }
@@ -782,13 +825,20 @@ function boardRelations(p){
   const use=line.match(/^cuando usas (un |una |otr[oa] )(.+?)(?:,| →)/);
   if(use){
    const users=possibleUsers(p,listener,use[2],states,flyers,tags).filter(o=>!use[1].startsWith("otr")||o.key!==listener.key);
-   const charges=/(?:,| →) carga esto /.test(line);
+   const charges=line.match(/(?:,| →) carga esto (\d+(?:[,.]\d+)?) (?:s\b|segundos?\b)/);
    const knownGrowth=relations.some(r=>r.kind==="growth"&&r.to[0].key===listener.key&&r.text===text);
    if(!knownGrowth)add(users,[listener],charges?"charge":"use",charges?"Carga al usar":"Al usar",text,true);
-   if(/apresura el otro item adyacente/.test(line))for(const user of users){
-    const target=neighbours(p,listener).filter(o=>o.key!==user.key);
-    add([user],target,"haste","Prisa a través del vecino",text,true);
-    if(target.length)hasteTargets.push({source:listener,targets:target});
+   if(charges&&users.length)registrarTiempo(listener,"carga",charges[1],true);
+   const bridge=line.match(/apresura el otro item adyacente (\d+(?:[,.]\d+)?) (?:s|segundos?)$/);
+   if(bridge){
+    let activeTarget=false;
+    for(const user of users){
+     const target=neighbours(p,listener).filter(o=>o.key!==user.key);
+     add([user],target,"haste","Prisa a través del vecino",text,true);
+     if(target.length)hasteTargets.push({source:listener,targets:target});
+     activeTarget||=target.some(isActive);
+    }
+    if(activeTarget)registrarTiempo(listener,"prisa",bridge[1],true);
    }
    if(/, tus items ganan \d+ de quemadura$/.test(line)&&users.length)add([listener],board,"burn","Quemadura al usar",text,true);
   }
@@ -807,7 +857,19 @@ function boardRelations(p){
   }
   if(/^cuando apresuras esto, gana \d+ de escudo$/.test(line))add(distinct(hasteTargets.filter(h=>h.targets.some(t=>t.key===listener.key)).map(h=>h.source)),[listener],"shield","Escudo con prisa",text,true);
  }
- return relations;
+ return {relations,indicadores};
+}
+function boardRelations(p){return analizarRelaciones(p).relations;}
+function boardChips(p){
+ const posicion=contribucionesPosicionales(p);
+ const {indicadores}=analizarRelaciones(p,posicion);
+ return new Map(orderedBoard(p).map(piece=>{
+  const {amounts,multi,ammo}=lanzamiento(piece,posicion);
+  const chips=Object.entries(amounts).filter(([,value])=>value>0).map(([stat,value])=>({stat,value,conditional:false}));
+  if(ammo)chips.push({stat:"municion",value:ammo,conditional:false});
+  if(multi>baseMultilanzamiento)chips.push({stat:"multilanzamiento",value:multi,conditional:false});
+  return [piece.key,[...chips,...(indicadores.get(piece.key)||[])]];
+ }));
 }
 
 function grafo(p){
@@ -825,7 +887,7 @@ function activationGroups(p){
  }
  return {groups:[...times].sort(([a],[b])=>a-b).map(([seconds,pieces])=>({seconds,pieces})),withoutTime};
 }
-return Object.freeze({temperatureMap,boardRelations,grafo,activationGroups,estimate,duraciones,duracionInicial});
+return Object.freeze({temperatureMap,boardRelations,boardChips,grafo,activationGroups,estimate,duraciones,duracionInicial,baseMultilanzamiento});
 }
 module.exports={crearLectura};
 
@@ -1691,6 +1753,8 @@ const emptyRun=()=>partida.nueva(),piece=(c,tier=c.base,ench="")=>partida.pieza(
 const orderedBoard=p=>porPosicion(p.board);
 function contextoLectura(p){return {board:p.board.map(({key,id,start,tier,ench})=>({key,id,start,tier,ench})),skills:p.skills.map(({key,id,tier,ench})=>({key,id,tier,ench})),hero:p.hero,sockets:{...p.sockets}};}
 const graphData=p=>lectura.grafo(contextoLectura(p));
+const boardEffects=p=>lectura.boardChips(contextoLectura(p));
+const baseBoardMulticast=lectura.baseMultilanzamiento;
 const estimateCombat=(p,seconds)=>lectura.estimate(contextoLectura(p),seconds);
 const combatDurations=lectura.duraciones,defaultCombatDuration=lectura.duracionInicial;
 const temperatureMap=p=>lectura.temperatureMap(contextoLectura(p)),boardRelations=p=>lectura.boardRelations(contextoLectura(p)),activationGroups=p=>lectura.activationGroups(contextoLectura(p));
@@ -1703,6 +1767,19 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const enchantNames={Golden:"Dorado",Heavy:"Pesado",Icy:"Helado",Turbo:"Turbo",Shielded:"Escudado",Restorative:"Restaurador",Toxic:"Tóxico",Fiery:"Ardiente",Shiny:"Brillante",Deadly:"Letal",Radiant:"Radiante",Obsidian:"Obsidiana",Mossy:"Musgoso"};
 const glyphs={cards:'<rect x="6" y="5" width="12" height="15" rx="2"/><path d="m5 7-2 1 2 12m14-13 2 1-1 11m-8-11 2 3-2 3-2-3z"/>',board:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M8 6v12m8-12v12"/>',book:'<path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1zM12 6v14"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',filter:'<path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',left:'<path d="m14 5-7 7 7 7"/>',right:'<path d="m9 5 7 7-7 7"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',star:'<path d="m12 2 2.5 6.5 7 .5-5.5 4.5 1.7 7-5.7-3.9L6.3 21 8 14 2.5 9l7-.5z"/>',case:'<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M8 8V4h8v4M3 13h18"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',spark:'<path d="m12 2 3.1 6.9L22 12l-6.9 3.1L12 22l-3.1-6.9L2 12l6.9-3.1z"/>',plus:'<path d="M12 4v16M4 12h16"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',check:'<path d="m4 12 5 5L20 6"/>',trophy:'<path d="M7 3h10v5c0 5-3 7-5 7s-5-2-5-7zm0 2H3v2c0 3 2 4 5 4m9-6h4v2c0 3-2 4-5 4m-4 4v5m-4 1h8"/>'};
+Object.assign(glyphs,{
+ damage:'<path d="m3 21 5-5m0-4 4 4m-2-2L18 4l3-1-1 3-10 8M6 17l1 1"/>',
+ heal:'<path d="M12 21 3.8 12.8c-5.3-5.3 2-11.4 8.2-5.5 6.2-5.9 13.5.2 8.2 5.5z"/>',
+ shield:'<path d="M12 22c5-2.5 8-6 8-11V5l-8-3-8 3v6c0 5 3 8.5 8 11Z"/>',
+ burn:'<path d="M12 22c-4.1 0-7-2.8-7-6.1 0-3.1 2.7-5 4-6.9.4 2 .8 2.7 2 3.2.7-3 3.2-5.2 2.8-10.2C18 6 20 11 20 15.9c0 3.3-3.1 6.1-8 6.1Z"/>',
+ poison:'<path d="M12 3c-3.6 5-6.5 7.3-6.5 12a6.5 6.5 0 0 0 13 0c0-4.7-2.9-7-6.5-12Z"/><path d="m10 13 4 4m0-4-4 4"/>',
+ regen:'<path d="M20 6c-8 0-13 3-13 10m0 0c7.5 1 11-2.2 13-10M4 20l5-6"/>',
+ haste:'<path d="m4 6 6 6-6 6m8-12 6 6-6 6"/>',
+ charge:'<path d="m13 2-8 12h6l-1 8 9-12h-6z"/>',
+ repeat:'<path d="M4 8h13l-3-3m3 3-3 3m6 5H7l3-3m-3 3 3 3"/>',
+ ammo:'<path d="M8 21h8M9 17V8l3-5 3 5v9Z"/>',
+ healthLoss:'<path d="M12 21 3.8 12.8c-5.3-5.3 2-11.4 8.2-5.5 6.2-5.9 13.5.2 8.2 5.5zM9 13h6"/>'
+});
 function icon(name){return `<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${glyphs[name]||""}</svg>`;}
 function art(c,cls="",lazy=true){return `<img class="${cls}" data-art="${esc(c.id)}" alt="" ${lazy?'loading="lazy"':''} decoding="async">`;}
 function showArtError(img){
@@ -1975,8 +2052,60 @@ function readingPanel(p,editable){
 let selected=null, previewId=null, drag=null, movePreview=null;
 const temperatures={"frío":"Enfriado",calor:"Calentado","?":"Sin confirmar"};
 function selectedPiece(p=run){return selected?p[selected.zone]?.find(o=>o.key===selected.key):null;}
+const boardEffectStyles={
+ dano:["Daño","damage"],curacion:["Curación","heal"],escudo:["Escudo","shield"],
+ quemadura:["Quemadura","burn"],veneno:["Veneno","poison"],regeneracion:["Regeneración","regen"],
+ saludmaxima:["Reducción de salud máxima","healthLoss"," %"],prisa:["Prisa","haste"," s"],carga:["Carga","charge"," s"],
+ multilanzamiento:["Multilanzamiento","repeat"],municion:["Munición inicial","ammo"]
+};
+function chipValue(stat,value){return stat==="multilanzamiento"?`×${value}`:combatNumber(value)+(boardEffectStyles[stat][2]||"");}
+function chipLabel({stat,value,conditional,previous}){
+ const nombre=boardEffectStyles[stat][0];
+ const change=previous===undefined?"":`, antes ${chipValue(stat,previous)}`;
+ return `${nombre} ${chipValue(stat,value)}${conditional?", con condición":""}${change}`;
+}
+function chipMarkup(chips){
+ const ordered=Object.keys(boardEffectStyles).flatMap(stat=>chips.filter(effect=>effect.stat===stat));
+ return ordered.map(chip=>{
+  const {stat,value,conditional,previous}=chip;
+  const delta=previous===undefined?0:value-previous;
+  return `<span class="board-chip chip-${stat}${delta?" chip-changed":""}" data-board-effect="${stat}" title="${esc(chipLabel(chip))}">
+   ${icon(boardEffectStyles[stat][1])}<b>${chipValue(stat,value)}${conditional?"*":""}</b>${delta?`<small>${delta>0?"+":""}${combatNumber(delta)}</small>`:""}</span>`;
+ }).join("");
+}
+function compareBoardEffects(previous=[],next){
+ if(next===undefined)return previous;
+ const past=[...previous];
+ const compared=next.map(chip=>{
+  const index=past.findIndex(item=>item.stat===chip.stat&&item.conditional===chip.conditional);
+  const value=index>=0?past.splice(index,1)[0].value:chip.stat==="multilanzamiento"?baseBoardMulticast:0;
+  return value===chip.value?chip:{...chip,previous:value};
+ });
+ return [...compared,...past.map(chip=>({...chip,previous:chip.value,value:chip.stat==="multilanzamiento"?baseBoardMulticast:0}))];
+}
+function paintBoardPreview(frame,after){
+ if(!frame)return;
+ const note=$("#mesa [data-board-preview-note]");
+ if(note)note.hidden=!after;
+ const before=boardEffects(run),next=after?boardEffects(after):null;
+ const changed=[];
+ for(const card of frame.querySelectorAll(".board-card[data-piece]")){
+  const key=card.dataset.piece;
+  const chips=compareBoardEffects(before.get(key),next?.get(key));
+  const differences=chips.filter(chip=>chip.previous!==undefined);
+  card.querySelector("[data-board-chips]").innerHTML=chipMarkup(chips);
+  card.querySelector(".board-effect-description").textContent=chips.map(chipLabel).join(". ");
+  if(differences.length)changed.push({key,chips:differences});
+ }
+ if(next)for(const piece of after.board){
+  if(before.has(piece.key))continue;
+  const chips=next.get(piece.key);
+  if(chips?.length)changed.push({key:piece.key,chips});
+ }
+ return changed;
+}
 function boardHtml(p,editable,pendientes=[]){
- const states=temperatureMap(p);
+ const states=temperatureMap(p),effects=boardEffects(p);
  const slots=Array.from({length:p.capacity},(_,i)=>{
   const ocupado=p.board.some(o=>i>=o.start&&i<o.start+cards.get(o.id).size);
   return editable&&!ocupado?`<button class="slot" style="grid-column:${i+1}" data-pos="${i}" aria-label="Hueco ${i+1}">＋</button>`:`<span class="slot" style="grid-column:${i+1}" aria-hidden="true"></span>`;
@@ -1984,12 +2113,15 @@ function boardHtml(p,editable,pendientes=[]){
  const objs=p.board.map(o=>{
   const c=cards.get(o.id),chosen=editable&&selected?.key===o.key;
   const temp=[...states.get(o.key)].map(t=>temperatures[t]).join(" y ");
-  return `<button draggable="${editable}" class="board-card ${norm(o.tier)} ${chosen?"selected":""}" style="grid-column:${o.start+1}/span ${c.size}" data-piece="${o.key}" data-zone="board" data-pos="${o.start}" ${editable?`aria-pressed="${chosen}"`:""} aria-label="${esc(c.es)}, ${o.tier}, hueco ${o.start+1}${temp?", "+temp:""}">${nativeArt(c,o.tier)}<span class="board-word">${esc(c.es)}</span>${temp?`<span class="temp-pin" title="${temp}">${temp.includes("Enfriado")?"❄":""}${temp.includes("Calentado")?"♨":""}</span>`:""}</button>`;
+  const chips=effects.get(o.key)||[],description=`board-effects-${editable?"mesa":"build"}-${esc(o.key)}`;
+  const pin=temp?`<span class="temp-pin" title="${temp}">${temp.includes("Enfriado")?"❄":""}${temp.includes("Calentado")?"♨":""}</span>`:"";
+  const overlay=`<span class="board-overlay" aria-hidden="true">${pin}<span class="board-chip-stack" data-board-chips>${chipMarkup(chips)}</span></span><span class="board-effect-description" id="${description}">${esc(chips.map(chipLabel).join(". "))}</span>`;
+  return `<button draggable="${editable}" class="board-card ${norm(o.tier)} ${chosen?"selected":""}" style="grid-column:${o.start+1}/span ${c.size}" data-piece="${o.key}" data-zone="board" data-pos="${o.start}" ${editable?`aria-pressed="${chosen}"`:""} aria-describedby="${description}" aria-label="${esc(c.es)}, ${o.tier}, hueco ${o.start+1}${temp?", "+temp:""}">${nativeArt(c,o.tier)}${overlay}<span class="board-word">${esc(c.es)}</span></button>`;
  }).join("");
  const labels=Array.from({length:p.capacity},(_,i)=>`<span class="num">${i+1}</span>`).join("");
  const sockets=p.hero==="Jules"?`<div class="socket-row" style="--cap:${p.capacity}">${Array.from({length:p.capacity},(_,i)=>`<button class="socket s-${norm(p.sockets[i]||"vacio")}" data-socket="${i}" ${editable?"":"disabled"} aria-label="Temperatura del hueco ${i+1}: ${temperatures[p.sockets[i]]||"sin efecto"}" title="${i+1} · ${temperatures[p.sockets[i]]||"Sin efecto"}">${({"frío":"❄",calor:"♨","?":"?"})[p.sockets[i]]||"·"}</button>`).join("")}</div>`:"";
  const inciertas=pendientes.map(({start,size,id})=>`<span class="board-card build-pendiente" style="grid-column:${start+1}/span ${size}">${id?esc(cards.get(id).es):"Sin identificar"}</span>`).join("");
- return `<div class="board-scroll"><div class="board-frame" style="--cap:${p.capacity}"><div class="board-track">${slots}${objs}${inciertas}</div><div class="slot-labels">${labels}</div>${sockets}</div></div>`;
+ return `<div class="board-scroll"><div class="board-frame" style="--cap:${p.capacity}"><div class="board-track">${slots}${objs}${inciertas}</div><div class="slot-labels">${labels}</div>${sockets}</div></div>${p.board.length?'<p class="board-effects-note">Valores iniciales calculados por uso · munición inicial · * depende de una condición<span data-board-preview-note hidden> · <strong>Vista previa</strong> · +/− cambio respecto a tu mesa</span></p>':""}`;
 }
 function pieceStrip(p,zone,editable,{arrastrar=editable}={}){
  if(!p[zone].length)return `<p class="quiet">${zone==="skills"?"Sin habilidades registradas.":"El baúl está vacío."}</p>`;
@@ -2016,7 +2148,7 @@ function moveChoices(p,source){
  }
  return results.sort((a,b)=>a.start-b.start);
 }
-function moveComparison({after,change}){
+function moveComparison({after,change},updatedChips=[]){
  const before=estimateCombat(run,combatSeconds).totals,applied=estimateCombat(after,combatSeconds).totals;
  const stats=combatMetrics.filter(([key])=>applied[key]!==before[key]).map(([key,label])=>{
   const delta=applied[key]-before[key];
@@ -2031,7 +2163,8 @@ function moveComparison({after,change}){
  });
  const pieces=[...change.toBoard,...change.moved.map(o=>o.piece)];
  const changes=pieces.map(piece=>`${cards.get(piece.id).es} a ${graphPieceLabel(piece).toLowerCase()}`);
- return `<p id="move-summary"><strong>${esc(changes.join(" · "))}</strong><br>${stats?`${combatSeconds} s · ${stats}`:"Las cifras estimadas se mantienen."}</p>
+ return `<p id="move-summary"><strong>${esc(changes.join(" · "))}</strong><br>${stats?`${combatSeconds} s · ${stats}`:`La estimación a ${combatSeconds} s se mantiene.`}</p>
+ ${updatedChips.length?`<p>${updatedChips.map(({key,chips})=>esc(cards.get(after.board.find(o=>o.key===key).id).es+" · "+chips.map(chipLabel).join(", "))).join(" · ")}</p>`:""}
  ${lists.some(items=>items.length)?`<div class="move-relations">${lists.map((items,i)=>items.length?`<div><strong>${i?"Conexiones nuevas":"Conexiones perdidas"}</strong><ul>${items.map(item=>`<li>${esc(item)}</li>`).join("")}</ul></div>`:"").join("")}</div>`:"<p>Las conexiones reconocidas se conservan.</p>"}`;
 }
 function moveContext(p){
@@ -2053,10 +2186,11 @@ function refreshMovePreview(){
  const panel=$("#mesa [data-move-comparison]");
  if(!panel||!currentMovePreview())return;
  const proposal=movePreview.pos===null?null:tryBoardMove(run,movePreview.source,movePreview.pos);
- panel.innerHTML=proposal?moveComparison(proposal):"";
+ const frame=$("#mesa .board-frame");
+ const chipChanges=paintBoardPreview(frame,proposal?.after);
+ panel.innerHTML=proposal?moveComparison(proposal,chipChanges):"";
  $('#mesa [data-act="confirmMove"]').disabled=!proposal;
  const destination=proposal?.after.board.find(o=>o.key===movePreview.source.key);
- const frame=$("#mesa .board-frame");
  showMoveFootprint(frame,destination);
  if(destination){
   const scroll=frame.closest(".board-scroll"),bounds=scroll.getBoundingClientRect();
@@ -2506,10 +2640,17 @@ previewTip.hidden=true;
 document.body.append(previewTip);
 let tipAnchor=null,tipOpenTimer,tipCloseTimer;
 const tipSelector="button[data-card],button[data-piece],button[data-route-edit]";
+function describeTip(anchor,show) {
+  const ids=new Set((anchor.getAttribute("aria-describedby")||"").split(/\s+/).filter(Boolean));
+  if(show)ids.add(previewTip.id);
+  else ids.delete(previewTip.id);
+  if(ids.size)anchor.setAttribute("aria-describedby",[...ids].join(" "));
+  else anchor.removeAttribute("aria-describedby");
+}
 function closeTip() {
   clearTimeout(tipOpenTimer);
   clearTimeout(tipCloseTimer);
-  tipAnchor?.removeAttribute("aria-describedby");
+  if(tipAnchor)describeTip(tipAnchor,false);
   tipAnchor=null;
   previewTip.hidden=true;
 }
@@ -2539,7 +2680,7 @@ function showTip(anchor) {
   if(x<box.right&&x+tip.width>box.left&&y<box.bottom&&y+tip.height>box.top){closeTip();return;}
   previewTip.style.left=x+"px";
   previewTip.style.top=y+"px";
-  anchor.setAttribute("aria-describedby",previewTip.id);
+  describeTip(anchor,true);
 }
 function deferClose(){clearTimeout(tipOpenTimer);clearTimeout(tipCloseTimer);tipCloseTimer=setTimeout(closeTip,160);}
 document.addEventListener("pointerover",e=>{

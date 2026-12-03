@@ -43,3 +43,9 @@ En Mi mesa se puede probar un movimiento preparando la misma operación que se u
 ## Prueba de Mak
 
 Aludel recibe +1 Multilanzamiento por una Poción adyacente y pierde esa bonificación al separarse. Bastón Espada aplica su Veneno condicional si toca a Esmeralda. Esmeralda aumenta el Veneno de los objetos que ya pueden aplicarlo, Llama Final potencia el objeto de Quemadura situado más a la derecha y una Poción mejora la Quemadura y Regeneración de Globo de Exhibición. La estimación suma la Quemadura provocada por usos en ciclos anteriores al del Globo. Los empates se mantienen como simultáneos. La nota oficial del [Hotfix 13.1](https://store.steampowered.com/news/posts/?enddate=1775169465&feed=steam_community_announcements) identifica los dos atributos que omite el texto del cliente. La comparación de posiciones usa esas reglas aunque las piezas tengan rarezas distintas.
+
+## Indicadores en el tablero
+
+La carta muestra los valores iniciales de cada lanzamiento en esa disposición. Los efectos que se acumulan durante el combate se calculan aparte en la estimación cuando su regla está modelada. Daño, curación, escudo, quemadura, veneno, regeneración, munición inicial, multilanzamiento y los efectos reconocidos de prisa, carga y reducción de salud máxima utilizan los valores calculables del Banco, los encantamientos interpretados y las bonificaciones de la mesa. Este cálculo por uso alimenta también la simulación. Para prisa y carga se muestra la duración de la acción reconocida cuando hay un destino posible. El indicador de reacción está marcado como condicional.
+
+La vista previa de un movimiento mantiene los objetos en su sitio y muestra los valores del destino propuesto sobre las cartas que cambiarían. Cada cifra modificada indica la diferencia respecto a la actual. Cancelar restaura la lectura actual y aplicar muestra los valores de la nueva disposición. Las variaciones durante el combate se explican en las conexiones y la simulación.

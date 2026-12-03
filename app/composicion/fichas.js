@@ -64,10 +64,17 @@ previewTip.hidden=true;
 document.body.append(previewTip);
 let tipAnchor=null,tipOpenTimer,tipCloseTimer;
 const tipSelector="button[data-card],button[data-piece],button[data-route-edit]";
+function describeTip(anchor,show) {
+  const ids=new Set((anchor.getAttribute("aria-describedby")||"").split(/\s+/).filter(Boolean));
+  if(show)ids.add(previewTip.id);
+  else ids.delete(previewTip.id);
+  if(ids.size)anchor.setAttribute("aria-describedby",[...ids].join(" "));
+  else anchor.removeAttribute("aria-describedby");
+}
 function closeTip() {
   clearTimeout(tipOpenTimer);
   clearTimeout(tipCloseTimer);
-  tipAnchor?.removeAttribute("aria-describedby");
+  if(tipAnchor)describeTip(tipAnchor,false);
   tipAnchor=null;
   previewTip.hidden=true;
 }
@@ -97,7 +104,7 @@ function showTip(anchor) {
   if(x<box.right&&x+tip.width>box.left&&y<box.bottom&&y+tip.height>box.top){closeTip();return;}
   previewTip.style.left=x+"px";
   previewTip.style.top=y+"px";
-  anchor.setAttribute("aria-describedby",previewTip.id);
+  describeTip(anchor,true);
 }
 function deferClose(){clearTimeout(tipOpenTimer);clearTimeout(tipCloseTimer);tipCloseTimer=setTimeout(closeTip,160);}
 document.addEventListener("pointerover",e=>{
