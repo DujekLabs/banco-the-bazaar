@@ -1,5 +1,5 @@
 "use strict";
-let selected=null, previewId=null, drag=null;
+let selected=null, previewId=null, drag=null, movePreview=null;
 const temperatures={"frío":"Enfriado",calor:"Calentado","?":"Sin confirmar"};
 function selectedPiece(p=run){return selected?p[selected.zone]?.find(o=>o.key===selected.key):null;}
 function boardHtml(p,editable,pendientes=[]){
@@ -22,12 +22,105 @@ function pieceStrip(p,zone,editable,{arrastrar=editable}={}){
  if(!p[zone].length)return `<p class="quiet">${zone==="skills"?"Sin habilidades registradas.":"El baúl está vacío."}</p>`;
  return `<div class="strip">${p[zone].map(o=>{const c=cards.get(o.id);return `<button class="strip-card size-${c.size} ${selected?.key===o.key&&editable?"selected":""}" draggable="${editable&&arrastrar}" data-piece="${o.key}" data-zone="${zone}" ${editable?`aria-pressed="${selected?.key===o.key}"`:""}><span class="inventory-art">${nativeArt(c,o.tier)}</span><span><b>${esc(c.es)}</b><small>${esc(o.tier)}${o.ench?" · "+esc(enchantNames[o.ench]):""}</small></span></button>`;}).join("")}</div>`;
 }
+function tryBoardMove(p,source,pos){
+ if(!source||source.zone==="skills")return null;
+ const moved=partida.preparar({accion:"mover",datos:{source,target:"board",pos},desde:p});
+ if(!moved.ok)return null;
+ const change=partida.compararDisposicion({antes:p,despues:moved.partida});
+ return change.changed?{after:moved.partida,change}:null;
+}
+function moveChoices(p,source){
+ const seen=new Set(),results=[];
+ for(let pos=0;pos<p.capacity;pos++){
+  const proposal=tryBoardMove(p,source,pos);
+  if(!proposal)continue;
+  const signature=JSON.stringify(proposal.after.board.map(({key,start})=>[key,start]).sort());
+  if(seen.has(signature))continue;
+  seen.add(signature);
+  const piece=proposal.after.board.find(o=>o.key===source.key);
+  const swapped=proposal.change.moved.find(o=>o.piece.key!==source.key);
+  results.push({pos,start:piece.start,label:graphPieceLabel(piece)+(swapped?` · con ${cards.get(swapped.piece.id).es}`:"")});
+ }
+ return results.sort((a,b)=>a.start-b.start);
+}
+function moveComparison({after,change}){
+ const before=estimateCombat(run,combatSeconds).totals,applied=estimateCombat(after,combatSeconds).totals;
+ const stats=combatMetrics.filter(([key])=>applied[key]!==before[key]).map(([key,label])=>{
+  const delta=applied[key]-before[key];
+  return `${label} ${combatNumber(before[key])} → ${combatNumber(applied[key])} (${delta>0?"+":""}${combatNumber(delta)})`;
+ }).join(" · ");
+ const graphs=[graphData(run),graphData(after)];
+ const identity=e=>JSON.stringify([e.from,e.to,e.kind,e.text]);
+ const lists=graphs.map(({edges,nodes},i)=>{
+  const present=new Set(graphs[1-i].edges.map(identity));
+  const names=new Map(nodes.map(o=>[o.key,cards.get(o.id).es]));
+  return edges.filter(e=>!present.has(identity(e))).map(e=>`${names.get(e.from)} → ${names.get(e.to)} · ${e.label}`);
+ });
+ const pieces=[...change.toBoard,...change.moved.map(o=>o.piece)];
+ const changes=pieces.map(piece=>`${cards.get(piece.id).es} a ${graphPieceLabel(piece).toLowerCase()}`);
+ return `<p id="move-summary"><strong>${esc(changes.join(" · "))}</strong><br>${stats?`${combatSeconds} s · ${stats}`:"Las cifras estimadas se mantienen."}</p>
+ ${lists.some(items=>items.length)?`<div class="move-relations">${lists.map((items,i)=>items.length?`<div><strong>${i?"Conexiones nuevas":"Conexiones perdidas"}</strong><ul>${items.map(item=>`<li>${esc(item)}</li>`).join("")}</ul></div>`:"").join("")}</div>`:"<p>Las conexiones reconocidas se conservan.</p>"}`;
+}
+function moveContext(p){
+ const {hero,capacity,board,stash,skills,sockets}=p;
+ return JSON.stringify([hero,capacity,board,stash,skills,sockets]);
+}
+function currentMovePreview(){
+ return movePreview?.source===selected&&movePreview?.context===moveContext(run)?movePreview:null;
+}
+function moveControl(){
+ if(!currentMovePreview())return "";
+ return `<div class="move-control"><div class="action-row"><label for="move-board-position">Destino</label><select id="move-board-position" data-move-position>
+ <option value="">Elige una posición</option>${moveChoices(run,selected).map(c=>`<option value="${c.pos}" ${c.pos===movePreview.pos?"selected":""}>${esc(c.label)}</option>`).join("")}</select></div>
+ <div class="move-comparison" role="status" data-move-comparison></div><div class="action-row move-actions">
+ <button class="primary" data-act="confirmMove" aria-describedby="move-summary" disabled>Aplicar movimiento</button>
+ <button class="outline" data-act="cancelMove">Cancelar</button></div></div>`;
+}
+function refreshMovePreview(){
+ const panel=$("#mesa [data-move-comparison]");
+ if(!panel||!currentMovePreview())return;
+ const proposal=movePreview.pos===null?null:tryBoardMove(run,movePreview.source,movePreview.pos);
+ panel.innerHTML=proposal?moveComparison(proposal):"";
+ $('#mesa [data-act="confirmMove"]').disabled=!proposal;
+ const destination=proposal?.after.board.find(o=>o.key===movePreview.source.key);
+ const frame=$("#mesa .board-frame");
+ showMoveFootprint(frame,destination);
+ if(destination){
+  const scroll=frame.closest(".board-scroll"),bounds=scroll.getBoundingClientRect();
+  const labels=frame.querySelectorAll(".num");
+  const first=labels[destination.start].getBoundingClientRect();
+  const last=labels[destination.start+cards.get(destination.id).size-1].getBoundingClientRect();
+  if(first.left<bounds.left)scroll.scrollLeft+=first.left-bounds.left;
+  else if(last.right>bounds.right)scroll.scrollLeft+=last.right-bounds.right;
+ }
+}
+function showMoveFootprint(frame,piece){
+ if(!frame)return;
+ frame.querySelectorAll(".num").forEach((el,i)=>el.classList.toggle("move-footprint",Boolean(piece&&piece.start<=i&&i<piece.start+cards.get(piece.id).size)));
+}
+function beginMovePreview(){
+ if(!selected||!moveChoices(run,selected).length)return;
+ movePreview={context:moveContext(run),source:selected,pos:null};
+ runEditor();
+ $("#mesa [data-move-position]")?.focus();
+}
+function cancelMovePreview(){
+ movePreview=null;
+ runEditor();
+ $('#mesa [data-act="previewMove"]')?.focus();
+}
+function confirmMovePreview(){
+ if(!currentMovePreview()||movePreview.pos===null)return;
+ const {source,pos}=movePreview;
+ if(tryBoardMove(run,source,pos))movePiece(source,"board",pos,true);
+}
 function editorTools(){
  const o=selectedPiece();if(!o)return "";
  const c=cards.get(o.id),z=selected.zone;
  const next=nextRarity(o);
+ const preview=currentView()==="mesa"&&z!=="skills"?`<button class="outline" data-act="previewMove" ${moveChoices(run,selected).length?"":"disabled"}>Probar posición</button>`:"";
  const izquierda=nudgeTarget(run,selected,-1),derecha=nudgeTarget(run,selected,1);
- return `<div class="selection"><div class="sel-info">${thumbArt(c,o.tier)}<span><strong>${esc(c.es)}</strong><small>${z==="board"?"Mesa · hueco "+(o.start+1):z==="stash"?"Baúl":"Habilidad"} · ${esc(o.tier)}${o.ench?" · "+esc(enchantNames[o.ench]):""}</small></span></div><div class="action-row">${next?`<button class="primary" data-act="upgradePiece">${icon("spark")} Subir a ${next}</button>`:""}<button class="outline" data-act="editPiece">Ver ficha y editar</button>${z!=="skills"?`<button class="icon-btn" data-nudge="-1" aria-label="Mover a la izquierda" ${izquierda===null?"disabled":""}>${icon("left")}</button><button class="icon-btn" data-nudge="1" aria-label="Mover a la derecha" ${derecha===null?"disabled":""}>${icon("right")}</button><button class="outline" data-transfer="${z==="board"?"stash":"board"}">${z==="board"?"Al baúl":"A la mesa"}</button>`:""}<button class="text-btn danger" data-act="removePiece">Quitar</button></div></div>`;
+ return `<div class="selection"><div class="sel-info">${thumbArt(c,o.tier)}<span><strong>${esc(c.es)}</strong><small>${z==="board"?"Mesa · hueco "+(o.start+1):z==="stash"?"Baúl":"Habilidad"} · ${esc(o.tier)}${o.ench?" · "+esc(enchantNames[o.ench]):""}</small></span></div><div class="action-row">${next?`<button class="primary" data-act="upgradePiece">${icon("spark")} Subir a ${next}</button>`:""}<button class="outline" data-act="editPiece">Ver ficha y editar</button>${preview}${z!=="skills"?`<button class="icon-btn" data-nudge="-1" aria-label="Mover a la izquierda" ${izquierda===null?"disabled":""}>${icon("left")}</button><button class="icon-btn" data-nudge="1" aria-label="Mover a la derecha" ${derecha===null?"disabled":""}>${icon("right")}</button><button class="outline" data-transfer="${z==="board"?"stash":"board"}">${z==="board"?"Al baúl":"A la mesa"}</button>`:""}<button class="text-btn danger" data-act="removePiece">Quitar</button></div></div>${currentView()==="mesa"?moveControl():""}`;
 }
 function nextRarity(o){
  return partida.siguienteRareza({pieza:o});
@@ -63,10 +156,12 @@ function runEditor(){
  $("#mesa").innerHTML=`<div class="page-head"><div><div class="eyebrow"><span class="rule"></span> CONSTRUCTOR</div><h1>Mi mesa</h1></div><div class="action-row"><button class="outline" data-act="newRun" title="Conserva la partida actual en Builds">Nueva partida</button><button class="outline" data-act="export">Exportar mesa</button><button class="outline" data-act="import">Importar</button><input id="file-import" type="file" accept=".json,application/json" hidden><button class="primary" data-act="saveBuild">${icon("book")} Guardar build</button></div></div>
  <div class="panel form-grid">${runField({key:"name",label:"Nombre de la partida",clase:"name-field",control:`<input id="run-name" data-run="name" aria-describedby="run-name-error" maxlength="${partida.limites.name}" value="${esc(p.name)}">`})}${runField({key:"hero",label:"Héroe",control:`<select id="run-hero" data-run="hero" aria-describedby="run-hero-error${advertirHeroe?" hero-change-help":""}">${options(heroesDisponibles,p.hero)}</select>`})}${[["day","Día"],["level","Nivel"],["capacity","Huecos"]].map(([k,l])=>runNumberField(p,k,l)).join("")}${advertirHeroe?'<p class="hero-change-help" id="hero-change-help">Si cambias de héroe, dejarás de seguir esta ruta y se descartarán las ofertas anotadas. La mesa, el baúl, las habilidades y el objetivo se conservan.</p>':""}</div>
  ${routeMesaSummary(p)}
- <div class="panel"><div class="panel-head"><div><h2>Tablero</h2><p>${used(p)} de ${p.capacity} huecos ocupados · ${p.capacity-used(p)} libres</p></div><button class="primary" data-picker="board">${icon("plus")} Objeto</button></div>${boardHtml(p,true)}${p.hero==="Jules"?`<p class="socket-help">Pulsa bajo cada hueco para alternar su temperatura. ❄ Enfriado · ♨ Calentado · ? Sin confirmar</p>`:""}${selected?.zone==="board"?editorTools():p.board.length?'<p class="quiet board-help">Selecciona una pieza para mejorarla, moverla o consultar sus efectos.</p>':""}</div>
+ <div class="panel"><div class="panel-head"><div><h2>Tablero</h2><p>${used(p)} de ${p.capacity} huecos ocupados · ${p.capacity-used(p)} libres</p></div><button class="primary" data-picker="board">${icon("plus")} Objeto</button></div>${boardHtml(p,true)}${p.hero==="Jules"?`<p class="socket-help">Pulsa bajo cada hueco para alternar su temperatura. ❄ Enfriado · ♨ Calentado · ? Sin confirmar</p>`:""}${selected?.zone==="board"?editorTools():p.board.length?'<p class="quiet board-help">Selecciona una pieza para probar otra posición o arrástrala al tablero.</p>':""}</div>
+ <div class="panel reading-panel">${readingPanel(p,true)}</div>
  ${[["stash","Baúl","Objeto"],["skills","Habilidades","Habilidad"]].map(([z,title,add])=>`<div class="panel" data-dropzone="${z}"><div class="panel-head"><h2>${title} <small>${p[z].length}</small></h2><button class="outline" data-picker="${z}">${icon("plus")} ${add}</button></div>${pieceStrip(p,z,true)}${selected?.zone===z?editorTools():""}</div>`).join("")}
- ${goalPanel(p)}<div class="panel reading-panel">${readingPanel(p,true)}</div><div class="panel">${runField({key:"notes",label:"Notas de la partida",control:`<textarea id="run-notes" data-run="notes" aria-describedby="run-notes-error" maxlength="${partida.limites.notes}" rows="3" placeholder="Qué funcionó, qué te faltó…">${esc(p.notes)}</textarea>`})}</div><div class="panel"><div class="panel-head"><div><h2>Tus datos</h2><p>Descarga la partida y todas las builds guardadas, o borra los datos locales.</p></div><div class="action-row"><button class="outline" data-act="exportAll">Exportar todo</button><button class="text-btn danger" data-act="deleteAll">Borrar datos</button></div></div></div>`;
+ ${goalPanel(p)}<div class="panel">${runField({key:"notes",label:"Notas de la partida",control:`<textarea id="run-notes" data-run="notes" aria-describedby="run-notes-error" maxlength="${partida.limites.notes}" rows="3" placeholder="Qué funcionó, qué te faltó…">${esc(p.notes)}</textarea>`})}</div><div class="panel"><div class="panel-head"><div><h2>Tus datos</h2><p>Descarga la partida y todas las builds guardadas, o borra los datos locales.</p></div><div class="action-row"><button class="outline" data-act="exportAll">Exportar todo</button><button class="text-btn danger" data-act="deleteAll">Borrar datos</button></div></div></div>`;
  paintArt($("#mesa"));
+ refreshMovePreview();
 }
 function previewObject(){
  const def=originals.find(d=>d.id===previewId);if(def)return {p:preset(def),def};
@@ -102,7 +197,7 @@ function addCard(zone){
  selected={zone,key:r.adquirida.key};cerrarDialogo();if(picking){picking=null;go("mesa");}else if(currentView()==="mesa")runEditor();else if(currentView()==="rutas")rutasView();
  notice(c.es+" "+(zone==="stash"?"en el baúl":zone==="board"?"en la mesa":"en tus habilidades")+".");
 }
-function movePiece(source,target,pos){if(!source)return;const r=editarPartida("mover",{source,target,pos},false);if(r){selectMesaPiece(target,source.key);}}
+function movePiece(source,target,pos,locate=false){if(!source)return;const r=editarPartida("mover",{source,target,pos},false);if(r){selectMesaPiece(target,source.key,locate);}}
 function nudgeTarget(p,source,dir){
  if(!source||!["board","stash"].includes(source.zone)||![-1,1].includes(dir))return null;
  const o=p[source.zone].find(x=>x.key===source.key);if(!o)return null;

@@ -104,6 +104,9 @@ const actions={
  goalFromBuild(){if(previewRun)setGoal(previewRun);},
  newRun(){replaceCurrent({...emptyRun(),hero:run.hero});},
  upgradePiece:upgradeSelected,
+ previewMove(){beginMovePreview();},
+ cancelMove:cancelMovePreview,
+ confirmMove:confirmMovePreview,
  editPiece(){const o=selectedPiece();if(o)openCard(o.id,{...selected});},
  applyPiece(){
   const ctx=detail?.context;if(!ctx)return;
@@ -128,7 +131,7 @@ const actions={
 // Las mutaciones del mismo origen se serializan. Las peticiones que dependían de una
 // ficha, selección o propuesta sustituida mientras esperaban no se ejecutan a ciegas.
 const {serializarEscritura}=require("../sincronizaciones/guardado.cjs");
-function capturarIntencion(){return [run,selected,detail,picking,pickPosition,previewRun,routePending,routePreviewMode,currentView()];}
+function capturarIntencion(){return [run,selected,detail,picking,pickPosition,previewRun,routePending,routePreviewMode,movePreview,movePreview?.pos,currentView()];}
 function mutacionUi(accion,intencion=capturarIntencion()){
  const ejecutar=()=>{
   if(!capturarIntencion().every((valor,i)=>valor===intencion[i])){notice("La partida o selección ha cambiado. Repite la acción.");return;}
@@ -139,7 +142,7 @@ function mutacionUi(accion,intencion=capturarIntencion()){
   return r?.catch?r.catch(()=>notice("No se pudo obtener el bloqueo de guardado. Vuelve a intentarlo.")):r;
  }catch{notice("No se pudo completar la escritura. Vuelve a intentarlo.");}
 }
-const accionesGuardadas=new Set(["useBuild","goalFromBuild","newRun","upgradePiece","applyPiece","saveBuild","recargarDatos"]);
+const accionesGuardadas=new Set(["useBuild","goalFromBuild","newRun","upgradePiece","applyPiece","saveBuild","recargarDatos","confirmMove"]);
 function guardaClick(d){
  return accionesGuardadas.has(d.act)||"add" in d||"socket" in d||"transfer" in d||"nudge" in d||
   "pos" in d&&!("piece" in d)&&currentView()==="mesa"&&selected&&selected.zone!=="skills"||
@@ -200,6 +203,11 @@ document.addEventListener("submit",e=>{
 });
 document.addEventListener("change",async e=>{
  const el=e.target;
+ if(el.matches("[data-combat-duration]")){updateCombatPanel(el,currentView()==="builds"?previewRun:run);return;}
+ if(el.matches("#mesa [data-move-position]")&&currentMovePreview()){
+  movePreview.pos=el.value===""?null:Number(el.value);
+  refreshMovePreview();return;
+ }
  if(currentView()==="rutas"&&["route-branch","route-variant"].includes(el.id)){
   const entrada={id:el.id,value:el.value,dataset:{...el.dataset}};mutacionUi(()=>routeChange(entrada));return;
  }
@@ -214,14 +222,46 @@ document.addEventListener("change",async e=>{
  }
 });
 document.addEventListener("dragstart",e=>{const b=e.target.closest('[draggable="true"][data-piece]');if(!b)return;drag={key:b.dataset.piece,zone:b.dataset.zone};e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",b.dataset.piece);});
-document.addEventListener("dragover",e=>{if(drag&&e.target.closest("[data-pos],[data-dropzone]"))e.preventDefault();});
-document.addEventListener("drop",e=>{
- const slot=e.target.closest("[data-pos]"),box=e.target.closest("[data-dropzone]");if(!drag||(!slot&&!box))return;e.preventDefault();
- const source={...drag};drag=null;
- if(slot){const pos=Number(slot.dataset.pos);mutacionUi(()=>movePiece(source,"board",pos));}
- else if(box.dataset.dropzone==="stash"){const k=e.target.closest("[data-piece]")?.dataset.piece,pos=run.stash.findIndex(o=>o.key===k);mutacionUi(()=>movePiece(source,"stash",pos<0?null:pos));}
+function dropTarget(event){
+ const target=event.target.closest("[data-pos]");
+ const pos=target?Number(target.dataset.pos):null;
+ if(pos===null||currentView()!=="mesa")return pos;
+ const card=event.target.closest(".board-card"),frame=event.target.closest(".board-frame");
+ if(!card||!frame)return pos;
+ const reference=run.board.find(o=>o.key===card.dataset.piece);
+ if(!reference)return pos;
+ const size=cards.get(reference.id).size,rect=card.getBoundingClientRect();
+ const offset=Math.min(size-1,Math.max(0,Math.floor((event.clientX-rect.left)/rect.width*size)));
+ const precise=pos+offset;
+ return tryBoardMove(run,drag,precise)?precise:pos;
+}
+document.addEventListener("dragover",e=>{
+ if(!drag)return;
+ const pos=dropTarget(e);
+ if(currentView()==="mesa"){
+  const proposal=pos===null?null:tryBoardMove(run,drag,pos);
+  showMoveFootprint($("#mesa .board-frame"),proposal?.after.board.find(o=>o.key===drag.key));
+  if(!proposal&&!e.target.closest('[data-dropzone="stash"]'))return;
+ }
+ if(pos!==null||e.target.closest('[data-dropzone="stash"]'))e.preventDefault();
 });
-document.addEventListener("dragend",()=>{drag=null;});
+document.addEventListener("drop",e=>{
+ if(!drag)return;
+ const pos=dropTarget(e),box=e.target.closest('[data-dropzone="stash"]');
+ if(pos===null&&!box)return;
+ e.preventDefault();
+ const source=drag;drag=null;
+ if(pos!==null)mutacionUi(()=>movePiece(source,"board",pos));
+ else if(box){
+  const k=e.target.closest("[data-piece]")?.dataset.piece,i=run.stash.findIndex(o=>o.key===k);
+  mutacionUi(()=>movePiece(source,"stash",i<0?null:i));
+ }
+});
+document.addEventListener("dragend",()=>{
+ drag=null;
+ showMoveFootprint($("#mesa .board-frame"));
+ refreshMovePreview();
+});
 document.addEventListener("keydown",e=>{
  if(e.key==="/"&&currentView()==="catalogo"&&!$("#ficha").open&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)){e.preventDefault();$("#buscar").focus();}
 });

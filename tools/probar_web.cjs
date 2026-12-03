@@ -273,7 +273,7 @@ test("el mapa distingue los eventos de las relaciones y muestra el tiempo base",
   const run=app();
   const html=run(`readingPanel(preset(originals[0]),true)`);
   assert.match(html,/Mapa de sinergias/);
-  assert.match(html,/Posible desencadenante/);
+  assert.match(html,/Condicional/);
   assert.match(html,/data-locate=/);
   assert.match(html,/4,002 s/);
   assert.match(html,/Empate nominal/);
@@ -879,6 +879,50 @@ test("una habilidad sola aparece en el grafo aunque no haya objetos o aristas",(
  const run=app();
  const r=run(`(()=>{const p=emptyRun(),c=cards.get(routeGuide.skills[0].id);p.skills.push(piece(c));const g=graphData(p),h=readingPanel(p,false);return [g.nodes.length,g.edges.length,h.includes(c.es),h.includes('Sin conexiones')];})()`);
  assert.deepEqual(Array.from(r),[1,0,true,true]);
+});
+test("la estimación de Mak aplica adyacencia, multilanzamiento y usos de Poción con munición",()=>{
+ const ejecutar=app("mesa");
+ const resultado=ejecutar(`(()=>{
+  const item=(name,tier,start)=>({...piece(byEnglish.get(name),tier),tier,start});
+  const board=[item("Philosopher's Stone","Plata",0),item("Sword Cane","Plata",1),
+   item("Emerald","Bronce",3),item("Shrinking Potion","Plata",4),item("Aludel","Plata",5),item("Show Globe","Bronce",8)];
+  const skills=["Gunner","Final Flame"].map((name,i)=>({...piece(byEnglish.get(name)),tier:i?"Bronce":"Plata"}));
+  const table={...emptyRun(),hero:"Mak",capacity:10,board,skills};
+  const source={zone:"board",key:board[3].key};
+  const preview=tryBoardMove(table,source,3);
+  const links=graphData(table).edges;
+  const uses=(key)=>estimateCombat(table,15).pieces.find(o=>o.piece.key===key).cycles;
+  return {first:estimateCombat(table,15).totals,long:estimateCombat(table,30).totals,
+   preview:estimateCombat(preview.after,15).totals,still:table.board[3].start,
+   potion:uses(source.key),growth:links.some(e=>e.from===source.key&&e.to===board[5].key&&e.kind==="growth")};
+ })()`);
+ assert.deepEqual(JSON.parse(JSON.stringify(resultado)),{
+  first:{dano:120,veneno:66,quemadura:14},long:{dano:280,veneno:158,quemadura:38},
+  preview:{dano:120,veneno:28,quemadura:14},still:4,potion:2,growth:true,
+ });
+});
+test("Dooley conecta los vecinos del Metrónomo y usa la Reliquia que añade el Núcleo",()=>{
+ const ejecutar=app("mesa");
+ const resultado=ejecutar(`(()=>{
+  const item=(name,tier,start,key)=>({...piece(byEnglish.get(name)),tier,start,key});
+  const board=[item("Metronome","Oro",1,"ritmo"),item("Primal Core","Diamante",2,"nucleo"),
+   item("Covetous Raven","Diamante",4,"cuervo"),item("Dinosawer","Oro",0,"sierra")];
+  const table={...emptyRun(),hero:"Dooley",capacity:10,board};
+  const pairs=p=>graphData(p).edges.map(e=>[e.from,e.to,e.kind].join(" "));
+  const installed=pairs(table);
+  const relocated=pairs({...table,board:board.map(o=>o.key==="ritmo"?{...o,start:7}:o)});
+  return ["sierra nucleo haste","nucleo cuervo type","cuervo nucleo charge"].map(edge=>[installed.includes(edge),relocated.includes(edge)]);
+ })()`);
+ assert.deepEqual(JSON.parse(JSON.stringify(resultado)),[[true,false],[true,true],[true,true]]);
+});
+test("el multilanzamiento directo de Reluciente llega al desglose de estimación",()=>{
+ const ejecutar=app("mesa");
+ const resultado=ejecutar(`(()=>{
+  const base={...piece(byEnglish.get("Hemlock")),start:0,tier:"Bronce"};
+  const estimate=ench=>estimateCombat({...emptyRun(),hero:"Mak",board:[{...base,ench}]},15);
+  return [estimate("").totals.veneno,estimate("Shiny").totals.veneno,estimate("Shiny").pieces[0].multi];
+ })()`);
+ assert.deepEqual(Array.from(resultado),[6,12,2]);
 });
 test("la lectura se recalcula al mover una instancia y muestra el mismo identificador",()=>{
  const run=app();

@@ -5,6 +5,7 @@
 | Cuando | Donde | Entonces |
 |---|---|---|
 | Se presenta una composición o se vuelve a dibujar después de mover una pieza, cambiar su variante o cambiar un hueco. | Hay una mesa con héroe, posiciones, tamaños y temperaturas anotadas. | La vista calcula vecinos por contacto, estados efectivos, relaciones reconocidas y grupos de tiempos base. El editor, la vista de builds guardadas y ganadoras y la mesa real de una ruta activa reutilizan la misma lectura; el grafo muestra las instancias y aristas reconocidas con fichas de solo consulta. Resaltar una selección no modifica la disposición. |
+| Se elige un destino para probar un movimiento en Mi mesa. | El editor conserva la disposición actual y Partida valida el destino con su misma preparación de movimiento. | Lectura calcula ambas disposiciones y la vista muestra el cambio de posición, relaciones y estimación. La confirmación pasa por el guardado habitual. |
 
 En Jules es suficiente que un objeto mediano cubra un hueco enfriado. Un Refrigerador enfriado transmite frío a sus vecinos, mientras una Parrilla calienta a los suyos sin requerir temperatura previa. La marca «?» queda como dato incierto y no propaga estados. Corresponde al patrón CAT-S12.
 

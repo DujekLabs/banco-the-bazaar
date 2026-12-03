@@ -5,8 +5,8 @@ function readingChip(o,editable,lugar){
  return `<button class="reading-chip ${norm(o.tier)}" ${attrs} aria-label="${esc(nombre)}">${thumbArt(c,o.tier)}<span>${esc(c.es)}</span></button>`;
 }
 function relationHtml(relation,editable){
- const chips=os=>os.map(o=>readingChip(o,editable)).join("");
- return `<li class="relation-row relation-${relation.kind}"><div class="relation-pieces">${chips(relation.from)}</div><div class="relation-arrow"><span>${esc(relation.label)}</span>${icon("arrow")}</div><div class="relation-pieces">${chips(relation.to)}</div><p>${relation.conditional?"Posible desencadenante · ":""}${effectText(relation.text)}</p></li>`;
+ const chips=os=>os.map(o=>`<div class="relation-located">${readingChip(o,editable)}<small>${esc(graphPieceLabel(o))}</small></div>`).join("");
+ return `<li class="relation-row relation-${relation.kind}"><div class="relation-pieces">${chips(relation.from)}</div><div class="relation-arrow"><span>${esc(relation.label)}</span>${icon("arrow")}</div><div class="relation-pieces">${chips(relation.to)}</div><p>${relation.conditional?"Condicional · ":""}${effectText(relation.text)}</p></li>`;
 }
 function readingZone(c){return c.tipo==="Habilidad"?"skills":"board";}
 function graphFichaAttrs(o){
@@ -52,10 +52,10 @@ function graphConnections(piece,graph){
  <div class="graph-connection-head"><h3>${esc(card.es)}</h3><button class="outline" ${graphFichaAttrs(piece)} aria-label="Ver ficha de ${esc(card.es)}">Ver ficha</button></div>
  ${groups?`<div class="graph-directions">${groups}</div>`:'<p class="quiet">Sin conexiones reconocidas.</p>'}</section>`;
 }
-function synergyGraph(graph){
+function synergyGraph(graph,preferred){
  if(!graph.nodes.length)return '<p class="quiet">Añade objetos o habilidades para ver sus conexiones.</p>';
  const connected=new Set(graph.edges.flatMap(edge=>[edge.from,edge.to]));
- const first=graph.nodes.find(piece=>connected.has(piece.key))||graph.nodes[0];
+ const first=graph.nodes.find(piece=>piece.key===preferred)||graph.nodes.find(piece=>connected.has(piece.key))||graph.nodes[0];
  return `<section class="synergy-graph" aria-label="Conexiones por pieza">
  <div class="graph-pieces" role="group" aria-label="Piezas de la mesa y habilidades">${graph.nodes.map(piece=>graphNode(piece,first.key)).join("")}</div>
  <div class="graph-results" aria-live="polite">${graphConnections(first,graph)}</div>
@@ -75,11 +75,39 @@ function focusGraph(control,mesa){
  results.innerHTML=graphConnections(piece,graph);
  paintArt(results);
 }
+let combatSeconds=defaultCombatDuration;
+const combatMetrics=[["dano","Daño directo"],["veneno","Veneno aplicado"],["quemadura","Quemadura aplicada"]];
+const combatNumber=n=>n.toLocaleString("es-ES",{maximumFractionDigits:2});
+function combatOutput(p){
+ const {pieces,totals}=estimateCombat(p,combatSeconds);
+ const metrics=combatMetrics.map(([key,label])=>`<div><dt>${label}</dt><dd>${combatNumber(totals[key])}</dd></div>`).join("");
+ const rows=pieces.map(({piece,cycles,multi,values})=>{
+  const amounts=combatMetrics.filter(([key])=>values[key]).map(([key,label])=>`${combatNumber(values[key])} ${label.toLowerCase()}`);
+  return `<li><strong>${esc(cards.get(piece.id).es)}</strong><span>${esc(graphPieceLabel(piece))} · ${cycles} ${cycles===1?"ciclo":"ciclos"}${multi>1?` × ${multi} lanzamientos`:""}</span><span>${amounts.join(" · ")||"Sin aportación de daño calculada"}</span></li>`;
+ }).join("");
+ return `<dl class="combat-metrics">${metrics}</dl>${rows?`<details class="combat-breakdown"><summary>Aportación por objeto</summary><ul>${rows}</ul></details>`:'<p class="quiet">Añade objetos activos para estimar su aportación.</p>'}`;
+}
+function combatPanel(p){
+ const durations=combatDurations.map(n=>`<option value="${n}" ${n===combatSeconds?"selected":""}>${n} s</option>`).join("");
+ return `<section class="combat-reading">
+ <div class="combat-heading"><h3>Daño estimado</h3><label>Duración <select data-combat-duration>${durations}</select></label></div>
+ <div data-combat-output aria-live="polite">${combatOutput(p)}</div>
+ <p class="reading-help">Estimación con tiempos base y sinergias calculables. Veneno y Quemadura muestran cargas aplicadas. El rival, los críticos y los efectos o encantamientos pendientes de modelar pueden cambiar el resultado.</p>
+ </section>`;
+}
+function updateCombatPanel(control,p){
+ const seconds=Number(control.value);
+ if(!combatDurations.includes(seconds)||!p)return;
+ combatSeconds=seconds;
+ control.closest(".combat-reading").querySelector("[data-combat-output]").innerHTML=combatOutput(p);
+ if(currentView()==="mesa")refreshMovePreview();
+}
 function readingPanel(p,editable){
  const graph=graphData(p),relations=graph.relations,order=activationGroups(p),chips=os=>os.map(o=>readingChip(o,editable)).join("");
- return `<h2 id="synergy-title" tabindex="-1">Mapa de sinergias</h2><p class="reading-help">Elige un objeto o una habilidad para ver sus conexiones reconocidas.</p>
- ${synergyGraph(graph)}
- <details class="relation-details"><summary>Detalle de relaciones (${relations.length})</summary>${relations.length?`<ul class="relations-list">${relations.map(r=>relationHtml(r,editable)).join("")}</ul>`:'<p class="quiet">No se han identificado relaciones con las reglas actuales. Consulta las fichas.</p>'}</details>
+ return `<h2 id="synergy-title" tabindex="-1">Mapa de sinergias</h2>
+ ${combatPanel(p)}<p class="reading-help">Selecciona una pieza para ver qué recibe y a quién afecta.</p>
+ ${synergyGraph(graph,editable?selected?.key:null)}
+ <details class="relation-details" ${editable&&relations.length?"open":""}><summary>Detalle de relaciones (${relations.length})</summary>${relations.length?`<ul class="relations-list">${relations.map(r=>relationHtml(r,editable)).join("")}</ul>`:'<p class="quiet">No se han identificado relaciones con las reglas actuales. Consulta las fichas.</p>'}</details>
  <div class="activation-reading"><h3>Orden base de activación</h3><p class="reading-help">Tiempos sin modificadores. No es el orden real del combate: la prisa, la carga, las activaciones por evento y el rival pueden cambiarlo.</p>
  ${order.groups.length?`<ol class="activation-grid">${order.groups.map(({seconds,pieces})=>`<li><strong>${seconds.toLocaleString("es-ES",{maximumFractionDigits:3})} s</strong>${pieces.length>1?'<small>Empate nominal</small>':""}<div class="relation-pieces">${chips(pieces)}</div></li>`).join("")}</ol>`:'<p class="quiet">No hay objetos con un tiempo base conocido.</p>'}
  ${order.withoutTime.length?`<h4>Sin tiempo base</h4><div class="relation-pieces">${chips(order.withoutTime)}</div>`:""}</div>`;

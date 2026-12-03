@@ -749,6 +749,77 @@ def mak_checks(page, origin, captures):
     print("Mak: catálogo, ficha en castellano y selección de héroe persistente")
 
 
+def simular_movimiento_mak(page, origin, captures, ancho):
+    page.set_viewport_size({"width": ancho, "height": 480 if ancho == 320 else 900})
+    archivos = ("catalogo-mak-es.json", "catalogo-dooley-es.json", "catalogo-es.json")
+    cartas = {
+        carta["nombre_en"]: carta
+        for archivo in archivos
+        for carta in json.loads((ROOT / "banco" / archivo).read_text(encoding="utf-8"))["cartas"]
+    }
+    posiciones = (
+        ("Philosopher's Stone", "Plata", 0), ("Sword Cane", "Plata", 1), ("Emerald", "Bronce", 3),
+        ("Shrinking Potion", "Plata", 4), ("Aludel", "Plata", 5), ("Show Globe", "Bronce", 8),
+    )
+    board = [
+        {"id": cartas[nombre]["id"], "key": f"ensayo-{start}", "tier": tier, "ench": "", "start": start}
+        for nombre, tier, start in posiciones
+    ]
+    skills = [
+        {"id": cartas[nombre]["id"], "key": f"skill-{i}", "tier": tier, "ench": ""}
+        for i, (nombre, tier) in enumerate((("Gunner", "Plata"), ("Final Flame", "Bronce")))
+    ]
+    mesa = {
+        "name": "Ensayo de posiciones de Mak", "hero": "Mak", "day": None, "level": None,
+        "capacity": 10, "stash": [], "skills": skills, "sockets": {}, "notes": "",
+        "version": None, "board": board,
+    }
+    dato = json.dumps({"mesa": mesa, "pendientes": []}).encode()
+    page.goto(origin + "/index.html#builds", wait_until="load")
+    page.get_by_label("Pega el código de la build").fill("TB1." + urlsafe_b64encode(dato).decode().rstrip("="))
+    page.get_by_role("button", name="Usar en mi mesa").click()
+    mesa_visible = page.locator("#mesa")
+    potion = mesa_visible.locator(".board-card").filter(has_text="Poción Encogedora")
+    veneno = mesa_visible.locator(".combat-metrics dd").nth(1)
+    expect(veneno).to_have_text("66")
+    duration = mesa_visible.get_by_role("combobox", name="Duración")
+    duration.select_option("30")
+    expect(veneno).to_have_text("158")
+    duration.select_option("15")
+    potion.click()
+    probar = mesa_visible.get_by_role("button", name="Probar posición")
+    probar.press("Enter")
+    destino = mesa_visible.get_by_role("combobox", name="Destino")
+    expect(destino).to_be_focused()
+    expect(destino).to_be_in_viewport(ratio=0.8)
+    destino.select_option("3")
+    preview = mesa_visible.locator("[data-move-comparison]")
+    expect(preview).to_contain_text("Veneno aplicado 66 → 28 (-38)")
+    expect(preview).to_contain_text("Multilanzamiento")
+    expect(potion).to_have_attribute("data-pos", "4")
+    check_overflow(page)
+    page.screenshot(path=captures / f"mak-comparacion-{ancho}.png", animations="disabled")
+    mesa_visible.get_by_role("button", name="Cancelar", exact=True).press("Enter")
+    expect(probar).to_be_focused()
+    expect(probar).to_be_in_viewport(ratio=0.8)
+    expect(potion).to_have_attribute("data-pos", "4")
+    probar.press("Enter")
+    destino.select_option("3")
+    notas = mesa_visible.get_by_role("textbox", name="Notas de la partida")
+    notas.fill("La comparación sigue disponible tras editar las notas.")
+    notas.press("Tab")
+    expect(preview).to_contain_text("Veneno aplicado 66 → 28 (-38)")
+    mesa_visible.get_by_role("button", name="Aplicar movimiento").press("Enter")
+    expect(potion).to_have_attribute("data-pos", "3")
+    expect(potion).to_be_focused()
+    expect(potion).to_be_in_viewport(ratio=0.8)
+    expect(veneno).to_have_text("28")
+    page.reload(wait_until="load")
+    expect(potion).to_have_attribute("data-pos", "3")
+    expect(veneno).to_have_text("28")
+    print(f"Simulación y comparación de Mak comprobadas a {ancho}px")
+
+
 def builds_compartidas(browser, captures):
     with isolated_context(browser, PAGES, 800) as context:
         publicaciones = []
@@ -842,6 +913,9 @@ def main():
                 mak_checks(page, origin, args.capturas)
             with isolated_page(browser, origin, 1440) as page:
                 builds_por_heroe(page, origin, args.capturas)
+            for ancho in (320, 1440):
+                with isolated_page(browser, origin, ancho) as page:
+                    simular_movimiento_mak(page, origin, args.capturas, ancho)
             with isolated_page(browser, origin, VIEWPORTS["escritorio"]) as page:
                 portable_scenario(page, origin, args.capturas)
             with isolated_page(browser, origin, VIEWPORTS["estrecho"]) as page:
