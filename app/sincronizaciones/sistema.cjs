@@ -1,6 +1,7 @@
 "use strict";
 const {clonar,exito,fallo,uid,porPosicion}=require("../comunes/base.cjs");
 const {crearGuardado}=require("./guardado.cjs");
+const {crearCompartirBuild}=require("./compartir-build.cjs");
 // No hay suscripciones, ni registro de reglas, ni un motor: una reacción a un
 // resultado concreto, una consulta sin mutar y sus consecuencias explícitas.
 function reaccion({cuando,donde,entonces}){
@@ -8,13 +9,13 @@ function reaccion({cuando,donde,entonces}){
  const contexto=donde(resultado);if(contexto?.ok===false)return contexto;
  return entonces(resultado,contexto);
 }
-function crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,ficha,storage}){
+function crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,ficha,storage,intercambio,bancoBuilds}){
  let traza=[];const guardado=crearGuardado({storage});
  function flujo(sincronizacion,fn){
   const id=uid();let pasoN=0;
   const paso=(concepto,accion,act)=>{
    let r;try{r=act();}catch{return registrar(fallo("error_interno","No se pudo completar la acción."));}
-   return registrar(r);
+   return r?.then?r.then(registrar,()=>registrar(fallo("error_interno","No se pudo completar la acción."))):registrar(r);
    function registrar(res){traza.push({flujo:id,paso:++pasoN,sincronizacion,concepto,accion,ok:res?.ok!==false,codigo:res?.codigo||null,...(res?.observaciones?.length?{observaciones:res.observaciones}:{})});if(traza.length>300)traza.shift();return res;}
   };
   return fn(paso);
@@ -237,7 +238,8 @@ function crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,fic
   const b=paso("Almacenamiento","borrar archivo",()=>guardado.borrar({clave:"builds"}));if(!b.ok){guardado.marcarBorradoParcial();return {...b,parcial:true,mensaje:"La mesa ya se ha borrado, pero no se pudo completar el borrado del archivo de builds. Recarga antes de continuar."};}
   paso("Archivo de builds","vaciar",()=>archivo.aplicar({archivo:[]}));paso("Consulta del catálogo","reiniciar filtros",()=>consulta.actualizar({reiniciar:true,cambios:{}}));traza=[];return exito({});
  });}
- return {consultar,inicializar,editar,seguir,fijarObjetivo,guardarBuild,cargar,contexto,resolverVariante,abrirFicha,cambiarFicha,cerrarFicha,actualizarConsulta,prepararSelector,consultarCatalogo,compararObjetivo,editarOferta,previsualizar,aceptar,exportarTodo,exportarOriginales,recuperar,borrarTodo,estadoGuardado:guardado.estado,comprobarGuardado:guardado.verificar,esClaveGuardada:guardado.esClave,traza:()=>clonar(traza)};
+ const compartirBuild=intercambio?crearCompartirBuild({intercambio,validar:partida.validar,banco:bancoBuilds,flujo}):null;
+ return {consultar,inicializar,editar,seguir,fijarObjetivo,guardarBuild,cargar,contexto,resolverVariante,abrirFicha,cambiarFicha,cerrarFicha,actualizarConsulta,prepararSelector,consultarCatalogo,compararObjetivo,editarOferta,previsualizar,aceptar,exportarTodo,exportarOriginales,recuperar,borrarTodo,estadoGuardado:guardado.estado,comprobarGuardado:guardado.verificar,esClaveGuardada:guardado.esClave,compartirBuild,traza:()=>clonar(traza)};
 
 }
 module.exports={crearSistema};
