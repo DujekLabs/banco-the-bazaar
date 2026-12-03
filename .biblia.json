@@ -11,7 +11,8 @@
         "app/conceptos/banco.cjs",
         "app/datos.js",
         "tools/preparar_web.py",
-        "tools/incorporar_dooley.py"
+        "tools/incorporar_dooley.py",
+        "tools/actualizar_catalogo.py"
       ]
     },
     "Consulta del catálogo": {

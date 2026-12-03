@@ -1,6 +1,6 @@
 # Banco de The Bazaar
 
-Catálogo en castellano de objetos y habilidades de Stelle, Jules, Dooley y el fondo común. El constructor permite ordenar la mesa, guardar el baúl y seguir una build objetivo. El filtro **Rareza de aparición** selecciona el nivel inicial, no las posibles mejoras.
+Catálogo en castellano de objetos y habilidades de Stelle, Jules, Dooley, Mak y el fondo común. El constructor permite ordenar la mesa, guardar el baúl y seguir una build objetivo. El filtro **Rareza de aparición** selecciona el nivel inicial, no las posibles mejoras.
 
 [Abrir el catálogo en GitHub Pages](https://dujeklabs.github.io/banco-the-bazaar/)
 
@@ -13,6 +13,8 @@ Abre `index.html` en el navegador. Las imágenes están en `banco/imagenes/` y l
 Con Python 3.10 o posterior, ejecuta `python tools/preparar_web.py` después de actualizar las colecciones del Banco declaradas en `banco/colecciones.json` y sus imágenes. Incluye los archivos generados `app/datos.js`, `app/aplicacion.js` e `index.html` en el mismo cambio. GitHub Pages sirve la raíz de la rama `main`.
 
 El importador editorial `python tools/incorporar_dooley.py --cache <ruta a prod/cache>` lee datos de juego de la caché instalada y verifica las huellas del lote antes de incorporar IDs nuevos. No copia paquetes de arte ni los documentos privados. Las fichas sin ilustración autorizada disponen de un marcador explícito. `preparar_web.py` deriva también `banco/descripciones-local-es.csv` desde las colecciones canónicas, sin duplicar IDs; este CSV consolidado es una exportación local ignorada y no se publica. El CSV histórico `banco/descripciones-es.csv` del repositorio se mantiene sin actualizar en esta versión y no es una fuente canónica.
+
+Para renovar todo el lote, ejecuta `python tools/actualizar_catalogo.py --cache <ruta a prod/cache>` y después `python tools/preparar_web.py`. El importador lee la caché, valida todas las colecciones del manifiesto antes de sustituirlas y conserva las variantes retiradas como históricas para las partidas guardadas.
 
 Después de modificar JavaScript o CSS, ejecuta `python tools/ensamblar_web.py`: reúne los módulos sin mezclar sus ámbitos, genera `app/aplicacion.js` y actualiza la versión de las referencias. Para regenerar el HTML autónomo con imágenes integradas, instala su dependencia Python con `python -m pip install -r tools/requirements-portatil.txt` desde PyPI y ejecuta `python tools/preparar_web.py --portatil Banco-The-Bazaar.html`.
 

@@ -667,6 +667,26 @@ def build_code():
     return "TB1." + urlsafe_b64encode(dato).decode().rstrip("=")
 
 
+def mak_checks(page, origin, captures):
+    page.goto(origin + "/index.html", wait_until="load")
+    page.get_by_role("button", name=re.compile("^Cartas y habilidades")).click()
+    page.get_by_role("radio", name="Mak", exact=True).check()
+    card = search_card(page, "Hemlock", "Cicuta")
+    expect(card.get_by_text("Arte pendiente", exact=True)).to_be_visible()
+    dialog = open_card(page, card)
+    expect(dialog.get_by_role("heading", name="Cicuta")).to_be_visible()
+    expect(dialog.get_by_role("img", name="Mak", exact=True)).to_have_text("M")
+    check_overflow(page)
+    page.screenshot(path=captures / "mak-ficha.png", animations="disabled")
+    page.keyboard.press("Escape")
+    navigate(page, "Mi mesa")
+    page.get_by_role("combobox", name="Héroe", exact=True).select_option("Mak")
+    expect(page.get_by_role("combobox", name="Héroe", exact=True)).to_have_value("Mak")
+    page.reload(wait_until="load")
+    expect(page.get_by_role("combobox", name="Héroe", exact=True)).to_have_value("Mak")
+    print("Mak: catálogo, ficha en castellano y selección de héroe persistente")
+
+
 def builds_compartidas(browser, captures):
     with isolated_context(browser, PAGES, 800) as context:
         publicaciones = []
@@ -756,6 +776,8 @@ def main():
             with isolated_page(browser, origin, 800) as page:
                 page.goto(origin + "/index.html", wait_until="load")
                 patch_checks(page)
+            with isolated_page(browser, origin, 800) as page:
+                mak_checks(page, origin, args.capturas)
             with isolated_page(browser, origin, VIEWPORTS["escritorio"]) as page:
                 portable_scenario(page, origin, args.capturas)
             with isolated_page(browser, origin, VIEWPORTS["estrecho"]) as page:

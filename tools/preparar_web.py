@@ -7,6 +7,8 @@ import io
 import json
 import re
 from pathlib import Path
+from datetime import date
+from uuid import UUID
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app"
@@ -47,6 +49,8 @@ def datos_web(fuente=None):
         fuente = leer_lote()
     cartas = []
     for carta in fuente["cartas"]:
+        if str(UUID(carta["id"])) != carta["id"]:
+            raise ValueError("El ID de una carta debe ser un UUID canónico")
         referencias = carta.get("referencias_textos", carta.get("textos_originales"))
         rarezas = {}
         for nombre, nivel in carta["rareza"].items():
@@ -54,6 +58,8 @@ def datos_web(fuente=None):
             for indice, efecto in zip(nivel["indices_textos"], nivel["efectos"], strict=True):
                 lineas.append([referencias[indice]["tipo"], efecto["texto"]])
             rarezas[nombre] = {"efectos": lineas, "segundos": nivel.get("enfriamiento_s")}
+            if "historica" in nivel:
+                rarezas[nombre]["historica"] = nivel["historica"]
         encantamientos = {
             nombre: {rareza: [e["texto"] for e in efectos] for rareza, efectos in valores["por_rareza"].items()}
             for nombre, valores in carta["encantamientos"].items()
@@ -61,12 +67,17 @@ def datos_web(fuente=None):
         imagen = BANCO / carta["imagen"]
         if not imagen.is_file():
             raise FileNotFoundError(imagen)
+        nota = carta.get("descripcion") or carta.get("ambientacion") or ""
+        historicas = [f"{nombre} es una variante histórica del {date.fromisoformat(nivel['historica']):%d/%m/%Y} "
+                      "conservada para partidas guardadas."
+                      for nombre, nivel in carta["rareza"].items() if "historica" in nivel]
         cartas.append({
             "id": carta["id"], "es": carta["nombre"], "en": carta["nombre_en"],
             "tipo": carta["tipo"], "heroes": carta["heroes"], "tags": carta["etiquetas"],
             "size": carta["huecos"], "especial": carta["aparicion"] == "GuidOnly",
             "base": carta["rareza_inicial"], "tiers": rarezas, "ench": encantamientos,
-            "img": "banco/" + carta["imagen"], "artePendiente": bool(carta.get("arte_pendiente")), "nota": carta.get("descripcion") or carta.get("ambientacion") or "",
+            "img": "banco/" + carta["imagen"], "artePendiente": bool(carta.get("arte_pendiente")),
+            "nota": " ".join(filter(None, [nota, *historicas])),
         })
     version = hashlib.sha256((fuente["sha256_datos"] + fuente["sha256_traduccion"]).encode()).hexdigest()[:16]
     return {"version": version, "fecha": fuente["consulta"], "heroes": fuente["heroes_disponibles"], "cartas": cartas}

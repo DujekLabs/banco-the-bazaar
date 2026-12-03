@@ -12,6 +12,12 @@
       "heroes": [
         "Dooley"
       ]
+    },
+    {
+      "archivo": "catalogo-mak-es.json",
+      "heroes": [
+        "Mak"
+      ]
     }
   ]
 }
