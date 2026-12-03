@@ -343,4 +343,4 @@ dialog#ficha{width:min(940px,calc(100% - 22px))}
 .art-placeholder{position:absolute;inset:10% 12%;display:grid;place-items:center;text-align:center;padding:3px;color:#e5e0dc;font:650 clamp(10px,1vw,15px)/1.2 var(--sans);overflow-wrap:anywhere;pointer-events:none}
 .card-thumb .art-placeholder{font-size:0}
 .native-art:has(> img[hidden]){background:#293540}
-.sigil.dooley{display:grid;place-items:center;background:none;border:2px solid #d5b17b;border-radius:50%;filter:none;color:#d5b17b;font:800 21px var(--sans)}
+.sigil.sigil-inicial{display:grid;place-items:center;background:none;border:2px solid #d5b17b;border-radius:50%;filter:none;color:#d5b17b;font:800 21px var(--sans)}
