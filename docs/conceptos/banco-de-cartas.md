@@ -56,3 +56,10 @@ El mismo lote contiene 342 cartas jugables de Mak, con 199 objetos y 143 habilid
 Las 342 fichas de Mak muestran la ilustración o el icono del cliente instalado. Se incorporaron 204 imágenes que faltaban, 187 de su colección y 17 de cartas compartidas con Dooley. Cada WebP queda ligado al ID de la carta y conserva el paquete, la textura, las dimensiones y la huella de su archivo. El Tomo de Yyahan se enlaza por la referencia directa al material del cliente.
 
 Jorge puede elegir Mak en Catálogo o Mi mesa, consultar Cicuta y Catalizador con sus variantes e importar en Builds una mesa de Mak con sus objetos, baúl y habilidades. Partida y la importación usan la lista de héroes del Banco y validan las mismas referencias y variantes que el resto de héroes.
+
+
+### Ilustraciones del lote completo
+
+Las 1.200 fichas del Banco tienen una ilustración o un icono del cliente. El control de publicación comprueba la huella y la identificación del recurso por ID en todo el lote. La importación TB1 conserva las referencias a las cartas. El catálogo, la vista previa y la mesa muestran la textura que les corresponde en el Banco.
+
+Se recuperaron 171 recursos pendientes de Dooley y la textura de la Ficha de Refrescamiento de Pip. Sierra usa el material que declara su recurso de carta, compartido con MetalSaw. La prueba de navegador pega un código de cada héroe y comprueba su tablero, sus habilidades y el arte después de recargar.

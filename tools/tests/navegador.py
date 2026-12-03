@@ -208,7 +208,7 @@ def dooley_checks(page, captures):
     expect(page.get_by_role("button", name=re.compile(r"^Ver Arma Dillo,"))).to_have_count(0)
     card = search_card(page, "Duct Tape", "Cinta Adhesiva")
     expect(card).to_have_accessible_name(re.compile(r"Plata$"))
-    expect(card.get_by_text("Arte pendiente", exact=True)).to_be_visible()
+    expect(card.get_by_text("Arte pendiente", exact=True)).to_have_count(0)
     dialog = open_card(page, card)
     dialog.get_by_role("button", name="Oro", exact=True).click()
     expect(dialog.get_by_role("button", name="Oro", exact=True)).to_have_attribute("aria-pressed", "true")
@@ -220,7 +220,7 @@ def dooley_checks(page, captures):
     expect(shortcut).to_be_focused()
     expect(page.locator(".cards-grid .card")).to_have_count(11)
     expect(page.get_by_role("button", name=re.compile(r"^Ver Núcleo Blindado,.*Plata$"))).to_be_visible()
-    expect(page.get_by_role("button", name=re.compile(r"^Ver Núcleo Blindado,.*arte pendiente, Plata$"))).to_be_visible()
+    expect(page.locator(".cards-grid").get_by_text("Arte pendiente", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name=re.compile(r"^Ver Núcleo del Olvido,.*Legendaria$"))).to_be_visible()
     check_art(page)
     check_overflow(page)
@@ -667,6 +667,61 @@ def build_code():
     return "TB1." + urlsafe_b64encode(dato).decode().rstrip("=")
 
 
+def builds_por_heroe(page, origin, captures):
+    manifiesto = json.loads((ROOT / "banco/colecciones.json").read_text(encoding="utf-8"))
+    cartas = [
+        carta
+        for entrada in manifiesto["colecciones"]
+        for carta in json.loads((ROOT / "banco" / entrada["archivo"]).read_text(encoding="utf-8"))["cartas"]
+    ]
+    fichas = {carta["id"]: carta for carta in cartas}
+    page.goto(origin + "/index.html", wait_until="load")
+    for hero in ("Stelle", "Jules", "Dooley", "Mak"):
+        propias = [carta for carta in cartas if hero in carta["heroes"]]
+        objetos = [next(c for c in propias if c["huecos"] == ancho) for ancho in (1, 2, 3)]
+        habilidad = next(c for c in propias if c["tipo"] == "Habilidad")
+        if hero == "Dooley":
+            nombres = ("Hacksaw", "Metronome", "Primal Core")
+            objetos = [next(c for c in propias if c["nombre_en"] == nombre) for nombre in nombres] + objetos[2:]
+            habilidad = next(c for c in propias if c["nombre_en"] == "Data Transfer")
+        piezas = [
+            {"id": c["id"], "key": f"prueba-{i}", "tier": c["rareza_inicial"], "ench": ""}
+            for i, c in enumerate([*objetos, habilidad])
+        ]
+        for indice, pieza in enumerate(piezas[:-1]):
+            pieza["start"] = sum(c["huecos"] for c in objetos[:indice])
+        mesa = {
+            "name": f"{hero} por código", "hero": hero, "day": None, "level": None,
+            "capacity": 10, "stash": [], "skills": piezas[-1:], "sockets": {}, "notes": "",
+            "version": None, "board": piezas[:-1],
+        }
+        codigo = "TB1." + urlsafe_b64encode(json.dumps({"mesa": mesa, "pendientes": []}).encode()).decode().rstrip("=")
+        navigate(page, "Builds")
+        page.get_by_label("Pega el código de la build").fill(codigo)
+        expect(page.get_by_role("heading", name=mesa["name"], exact=True)).to_be_visible()
+        page.get_by_role("button", name="Usar en mi mesa").click()
+        expect(page.get_by_label("Nombre de la partida")).to_have_value(mesa["name"])
+        for recargar in (False, True):
+            if recargar:
+                page.reload(wait_until="load")
+            expect(page.get_by_role("combobox", name="Héroe", exact=True)).to_have_value(hero)
+            for pieza in piezas:
+                ficha = fichas[pieza["id"]]
+                if "start" in pieza:
+                    tarjeta = page.locator(f'#mesa .board-card[data-pos="{pieza["start"]}"]')
+                else:
+                    tarjeta = page.locator('#mesa .strip-card[data-zone="skills"]')
+                expect(tarjeta).to_be_visible()
+                imagen = tarjeta.locator(".native-art img")
+                expect(imagen).to_have_attribute("src", re.compile(re.escape(ficha["imagen"]) + r"(?:\?.*)?$"))
+                assert imagen.evaluate(
+                    "async img => {await img.decode(); return img.naturalWidth > 0 && img.naturalHeight > 0;}"
+                ), ficha["nombre"]
+        if hero == "Dooley":
+            page.screenshot(path=captures / "dooley-importado.png", animations="disabled")
+    print("TB1: arte, posiciones y persistencia de objetos y habilidades de los cuatro héroes")
+
+
 def mak_checks(page, origin, captures):
     page.goto(origin + "/index.html", wait_until="load")
     page.get_by_role("button", name=re.compile("^Cartas y habilidades")).click()
@@ -785,6 +840,8 @@ def main():
                 patch_checks(page)
             with isolated_page(browser, origin, 800) as page:
                 mak_checks(page, origin, args.capturas)
+            with isolated_page(browser, origin, 1440) as page:
+                builds_por_heroe(page, origin, args.capturas)
             with isolated_page(browser, origin, VIEWPORTS["escritorio"]) as page:
                 portable_scenario(page, origin, args.capturas)
             with isolated_page(browser, origin, VIEWPORTS["estrecho"]) as page:

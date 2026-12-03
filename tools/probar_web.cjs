@@ -477,6 +477,10 @@ test("las imágenes del banco corresponden a su huella declarada",()=>{
   assert.equal(huella(leerBytes("banco/"+imagen)),fuente_arte.sha256_webp,imagen);
  }
 });
+test("todo el lote publicado tiene arte propio identificado por carta",()=>{
+ const pendientes=fichasFuente().filter(c=>c.arte_pendiente||!c.fuente_arte.textura||c.imagen!==`imagenes/${c.id}.webp`);
+ assert.deepEqual(pendientes.map(c=>c.nombre),[]);
+});
 test("el banco incorpora todos los IDs jugables de Dooley del lote, sin fichas internas",()=>{
  const fichas=fichasFuente(),robot=fichas.filter(c=>c.heroes.includes("Dooley")&&!c.heroes.includes("Common"));
  assert.deepEqual(colecciones().flatMap(c=>c.heroes),["Stelle","Jules","Dooley","Mak"]);
@@ -484,7 +488,6 @@ test("el banco incorpora todos los IDs jugables de Dooley del lote, sin fichas i
  assert.equal(fichas.length,1200);
  assert.equal(robot.filter(c=>c.tipo==="Objeto").length,203);
  assert.equal(robot.filter(c=>c.tipo==="Habilidad").length,143);
- assert.equal(robot.filter(c=>c.arte_pendiente).length,171);
  assert.ok(robot.every(c=>["Always","GuidOnly"].includes(c.aparicion)&&Object.hasOwn(c.rareza,c.rareza_inicial)));
  const nucleos=robot.filter(c=>c.tipo==="Objeto"&&c.etiquetas.includes("Core")&&c.aparicion==="GuidOnly");
  assert.equal(nucleos.length,9);
@@ -525,7 +528,7 @@ test("el lote del 2 de diciembre aplica el parche y conserva las variantes de lo
  assert.equal(linternas.rareza.Plata.atributos_base.FlyingTargets,3);
  assert.match(linternas.rareza.Plata.efectos[0].texto,/^3 /);
  assert.ok(buscar("Rocket Launcher").etiquetas.includes("Tech"));
- assert.ok(buscar("Pip's Reroll Token").arte_pendiente);
+ assert.equal(buscar("Pip's Reroll Token").fuente_arte.textura,"CF_S_NEU_RerollToken_D");
  for(const nombre of ["Blazehowl Warden","Barbspike Warden"]){
   assert.ok(buscar(nombre).rareza.Legendaria.efectos.some(e=>/ganan 3 /i.test(e.texto)),nombre);
  }
