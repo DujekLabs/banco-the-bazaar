@@ -51,6 +51,8 @@ El Banco contiene 1.013 IDs. El lote actualiza enfriamientos, rarezas, efectos y
 
 ### Ampliación de Mak (03/12/2026)
 
-El mismo lote contiene 342 cartas jugables de Mak, con 199 objetos y 143 habilidades de aparición normal o especial. De esas cartas, 155 ya estaban registradas por pertenecer a otros héroes o al fondo común. La colección de Mak aporta los 187 ID restantes, con el marcador de arte pendiente en sus fichas. El Banco completo suma 1.200 ID. El importador toma las rarezas, los tamaños y los nombres castellanos del mismo lote y conserva la procedencia común.
+El mismo lote contiene 342 cartas jugables de Mak, con 199 objetos y 143 habilidades de aparición normal o especial. De esas cartas, 155 ya estaban registradas por pertenecer a otros héroes o al fondo común. La colección de Mak aporta los 187 ID restantes. El Banco completo suma 1.200 ID. El importador toma las rarezas, los tamaños y los nombres castellanos del mismo lote y conserva la procedencia común.
+
+Las 342 fichas de Mak muestran la ilustración o el icono del cliente instalado. Se incorporaron 204 imágenes que faltaban, 187 de su colección y 17 de cartas compartidas con Dooley. Cada WebP queda ligado al ID de la carta y conserva el paquete, la textura, las dimensiones y la huella de su archivo. El Tomo de Yyahan se enlaza por la referencia directa al material del cliente.
 
 Jorge puede elegir Mak en Catálogo o Mi mesa, consultar Cicuta y Catalizador con sus variantes e importar en Builds una mesa de Mak con sus objetos, baúl y habilidades. Partida y la importación usan la lista de héroes del Banco y validan las mismas referencias y variantes que el resto de héroes.

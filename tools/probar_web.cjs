@@ -484,7 +484,7 @@ test("el banco incorpora todos los IDs jugables de Dooley del lote, sin fichas i
  assert.equal(fichas.length,1200);
  assert.equal(robot.filter(c=>c.tipo==="Objeto").length,203);
  assert.equal(robot.filter(c=>c.tipo==="Habilidad").length,143);
- assert.equal(robot.filter(c=>c.arte_pendiente).length,188);
+ assert.equal(robot.filter(c=>c.arte_pendiente).length,171);
  assert.ok(robot.every(c=>["Always","GuidOnly"].includes(c.aparicion)&&Object.hasOwn(c.rareza,c.rareza_inicial)));
  const nucleos=robot.filter(c=>c.tipo==="Objeto"&&c.etiquetas.includes("Core")&&c.aparicion==="GuidOnly");
  assert.equal(nucleos.length,9);
@@ -495,6 +495,7 @@ test("Mak incorpora el lote jugable y una build admite sus objetos y habilidades
  const fichas=fichasFuente().filter(c=>c.heroes.includes("Mak"));
  assert.equal(fichas.filter(c=>c.tipo==="Objeto").length,199);
  assert.equal(fichas.filter(c=>c.tipo==="Habilidad").length,143);
+ assert.ok(fichas.every(c=>!c.arte_pendiente&&c.imagen===`imagenes/${c.id}.webp`&&c.fuente_arte.textura));
  assert.ok(fichas.every(c=>["Always","GuidOnly"].includes(c.aparicion)&&Object.hasOwn(c.rareza,c.rareza_inicial)));
  const efectoMixto=fichas.find(c=>c.nombre_en==="Potent Potables");
  const cantidades=Object.values(efectoMixto.rareza).map(v=>v.efectos[0].texto);
