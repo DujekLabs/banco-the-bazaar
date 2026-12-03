@@ -3125,7 +3125,7 @@ const actions={
  upgradePiece:upgradeSelected,
  previewMove(){beginMovePreview();},
  cancelMove:cancelMovePreview,
- confirmMove:confirmMovePreview,
+ confirmMove(){return mutacionUi(confirmMovePreview,capturarMovimiento(),capturarMovimiento);},
  editPiece(){const o=selectedPiece();if(o)openCard(o.id,{...selected});},
  applyPiece(){
   const ctx=detail?.context;if(!ctx)return;
@@ -3151,9 +3151,10 @@ const actions={
 // ficha, selección o propuesta sustituida mientras esperaban no se ejecutan a ciegas.
 const {serializarEscritura}=require("../sincronizaciones/guardado.cjs");
 function capturarIntencion(){return [run,selected,detail,picking,pickPosition,previewRun,routePending,routePreviewMode,movePreview,movePreview?.pos,currentView()];}
-function mutacionUi(accion,intencion=capturarIntencion()){
+function capturarMovimiento(){return [currentView(),currentMovePreview(),movePreview?.pos,combatSeconds];}
+function mutacionUi(accion,intencion=capturarIntencion(),capturar=capturarIntencion){
  const ejecutar=()=>{
-  if(!capturarIntencion().every((valor,i)=>valor===intencion[i])){notice("La partida o selección ha cambiado. Repite la acción.");return;}
+  if(!capturar().every((valor,i)=>valor===intencion[i])){notice("La partida o selección ha cambiado. Repite la acción.");return;}
   return accion();
  };
  try{
@@ -3161,7 +3162,7 @@ function mutacionUi(accion,intencion=capturarIntencion()){
   return r?.catch?r.catch(()=>notice("No se pudo obtener el bloqueo de guardado. Vuelve a intentarlo.")):r;
  }catch{notice("No se pudo completar la escritura. Vuelve a intentarlo.");}
 }
-const accionesGuardadas=new Set(["useBuild","goalFromBuild","newRun","upgradePiece","applyPiece","saveBuild","recargarDatos","confirmMove"]);
+const accionesGuardadas=new Set(["useBuild","goalFromBuild","newRun","upgradePiece","applyPiece","saveBuild","recargarDatos"]);
 function guardaClick(d){
  return accionesGuardadas.has(d.act)||"add" in d||"socket" in d||"transfer" in d||"nudge" in d||
   "pos" in d&&!("piece" in d)&&currentView()==="mesa"&&selected&&selected.zone!=="skills"||

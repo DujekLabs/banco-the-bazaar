@@ -1500,6 +1500,30 @@ test("E-04 ACC-013: la edición en espera conserva la validez del valor capturad
  assert.equal(typeof ejecutarPendiente,"function");ejecutarPendiente();
  assert.equal(ejecutar(`run.day`),1);assert.equal(ejecutar(`entrada.attrs['aria-invalid']`),"true");assert.match(ejecutar(`$('#run-day-error').textContent`),/Día.*entre 1 y 99/);
 });
+test("un movimiento pendiente acepta cambios en notas y se invalida si cambia el tablero",()=>{
+ const pendientes=[];
+ const locks={request(_nombre,_opciones,ejecutar){pendientes.push(ejecutar);return Promise.resolve()}};
+ const ejecutar=app("mesa",{},"fuentes",{locks});
+ ejecutar(`(()=>{
+  const id=byEnglish.get("Shrinking Potion").id;
+  const {adquirida}=editarPartida("añadir",{id,zona:"board",posicion:0},false);
+  selected={zone:"board",key:adquirida.key};
+  movePreview={context:moveContext(run),source:selected,pos:1};
+  const notes={dataset:{run:"notes"},value:"nueva nota",matches:()=>false};
+  emitirDocumento("change",{target:notes});
+  emitirDocumento("click",{target:{closest:()=>({dataset:{act:"confirmMove"}})}});
+ })()`);
+ assert.equal(pendientes.length,2);
+ pendientes.shift()();pendientes.shift()();
+ assert.deepEqual(Array.from(ejecutar(`[run.notes,run.board[0].start]`)),["nueva nota",1]);
+ ejecutar(`(()=>{
+  movePreview={context:moveContext(run),source:selected,pos:3};
+  emitirDocumento("click",{target:{closest:()=>({dataset:{act:"confirmMove"}})}});
+  editarPartida("mover",{source:selected,target:"board",pos:2},false);
+ })()`);
+ pendientes.shift()();
+ assert.equal(ejecutar(`run.board[0].start`),2);
+});
 test("E-04 ACC-008: saltar al contenido conserva la vista y lleva el foco a su región principal",()=>{
  const ejecutar=app("rutas"),html=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");assert.match(html,/<a class="skip" data-skip href="#contenido">/);
  const r=ejecutar(`(()=>{
