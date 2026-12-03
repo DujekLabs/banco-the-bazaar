@@ -363,3 +363,27 @@ dialog#ficha{width:min(940px,calc(100% - 22px))}
 .move-relations{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
 .num.move-footprint{background:#f4d582;color:#211a20;font-weight:700}
 .relation-located small{display:block;font-size:.8rem;margin:2px 0}
+
+.board-overlay{position:absolute;inset:7px 5px auto;display:grid;gap:3px;pointer-events:none}
+.board-overlay .temp-pin{position:static;justify-self:start;pointer-events:auto}
+.board-chip-stack{display:flex;flex-wrap:wrap;justify-content:center;align-content:start;gap:3px}
+.board-chip{
+ --chip-bg:#1d2935;--chip-fg:#f3e8cd;
+ display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3px;min-width:0;max-width:100%;
+ padding:2px 4px;border:1px solid currentColor;border-radius:6px;
+ background:var(--chip-bg);color:var(--chip-fg);pointer-events:auto;
+ font:750 clamp(11px,1vw,15px)/1.15 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap
+}
+.board-chip .ico{width:1em;height:1em}
+.board-chip b,.board-chip small{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.board-chip.chip-dano{--chip-bg:#452139;--chip-fg:#ffe0e8}
+.board-chip.chip-curacion{--chip-bg:#20402d;--chip-fg:#d9ffe1}
+.board-chip.chip-escudo{--chip-bg:#483917;--chip-fg:#fff0aa}
+.board-chip.chip-quemadura{--chip-bg:#5e2e16;--chip-fg:#ffe0b0}
+.board-chip.chip-veneno{--chip-bg:#3a254a;--chip-fg:#f0d7ff}
+.board-chip.chip-regeneracion{--chip-bg:#20433f;--chip-fg:#cef8e8}
+.board-chip.chip-prisa,.board-chip.chip-carga{--chip-bg:#1b3d4a;--chip-fg:#c4f6ff}
+.board-chip.chip-changed{outline:2px solid #fff3bd;outline-offset:0}
+.board-chip small{font-size:.9em;color:#fff3bd}
+.board-effect-description{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.board-effects-note{margin-top:5px;color:var(--sub);font-size:12px}

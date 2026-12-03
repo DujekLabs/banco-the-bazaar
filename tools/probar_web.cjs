@@ -915,6 +915,35 @@ test("Dooley conecta los vecinos del Metrónomo y usa la Reliquia que añade el 
  })()`);
  assert.deepEqual(JSON.parse(JSON.stringify(resultado)),[[true,false],[true,true],[true,true]]);
 });
+test("los indicadores de Dooley reflejan encantamientos, tipos adyacentes y prisa",()=>{
+ const ejecutar=app("mesa");
+ const resultado=ejecutar(`(()=>{
+  const item=(name,tier,start,key,ench="")=>({...piece(byEnglish.get(name),tier,ench),start,key});
+  const board=[item("Dinosawer","Oro",0,"arma"),item("Metronome","Oro",1,"ritmo"),
+   item("Primal Core","Diamante",2,"nucleo","Shielded"),item("Covetous Raven","Diamante",4,"cuervo","Restorative"),
+   item("Cog","Plata",6,"engranaje"),item("Dino Disguise","Diamante",7,"disfraz"),item("GPU","Diamante",9,"gpu")];
+  const fuerza={...piece(byEnglish.get("Strength"),"Bronce"),key:"fuerza"};
+  const mesa={...emptyRun(),hero:"Dooley",capacity:10,board,skills:[fuerza]};
+  const chips=boardEffects(mesa),relocated=boardEffects({...mesa,board:board.filter(p=>p.key!=="nucleo")});
+  const valor=(key,stat,lectura=chips)=>lectura.get(key).find(c=>c.stat===stat)?.value??null;
+  return [valor("nucleo","escudo"),valor("cuervo","curacion"),valor("disfraz","multilanzamiento"),valor("gpu","prisa"),
+   valor("gpu","prisa",relocated),valor("ritmo","prisa",relocated)];
+ })()`);
+ assert.deepEqual(Array.from(resultado),[105,405,7,4,null,null]);
+});
+test("un ítem Tech activa el indicador de carga de la Placa Base",()=>{
+ const ejecutar=app("mesa");
+ const resultado=ejecutar(`(()=>{
+  const placa={...piece(byEnglish.get("Motherboard"),"Plata"),start:0,key:"placa"};
+  const chips=name=>{
+   const otro={...piece(byEnglish.get(name)),start:2,key:"otro"};
+   const p={...emptyRun(),hero:"Dooley",capacity:10,board:[placa,otro]};
+   return boardEffects(p).get("placa").filter(chip=>chip.stat==="carga");
+  };
+  return [chips("Battery"),chips("Emerald")];
+ })()`);
+ assert.deepEqual(JSON.parse(JSON.stringify(resultado)),[[{stat:"carga",value:1,conditional:true}],[]]);
+});
 test("el multilanzamiento directo de Reluciente llega al desglose de estimación",()=>{
  const ejecutar=app("mesa");
  const resultado=ejecutar(`(()=>{
@@ -1216,8 +1245,11 @@ test("E-03: tooltip y diálogo resuelven lo mismo en catálogo, objetivo, ruta y
  const medir=d=>{
   const peticion=solicitudFicha(d),res=sistema.resolverVariante(peticion),{tier,ench}=res.variante;
   let n=sistema.traza().length;
-  showTip({isConnected:true,dataset:d,setAttribute(){},removeAttribute(){},getBoundingClientRect(){return {left:20,top:200,bottom:250,right:70,width:50,height:50}}});
-  const tip=previewTip.innerHTML===gamePanel(c,tier,ench)&&sistema.traza().length===n&&ficha.consultar()===null;
+  const attrs=new Map([["aria-describedby","board-reference"]]);
+  showTip({isConnected:true,dataset:d,getAttribute(key){return attrs.get(key)??null;},setAttribute(key,value){attrs.set(key,value);},removeAttribute(key){attrs.delete(key);},getBoundingClientRect(){return {left:20,top:200,bottom:250,right:70,width:50,height:50}}});
+  const abierta=attrs.get("aria-describedby")==="board-reference "+previewTip.id;
+  closeTip();
+  const tip=abierta&&attrs.get("aria-describedby")==="board-reference"&&previewTip.innerHTML===gamePanel(c,tier,ench)&&sistema.traza().length===n&&ficha.consultar()===null;
   openCardFromDataset(d);const traza=sistema.traza().slice(n),mismo=detail.tier===tier&&detail.ench===ench&&detail.id===id&&$('#ficha-body').innerHTML.includes(gamePanel(c,tier,ench,true));
   cerrarDialogo();return [tip,mismo,traza.length,new Set(traza.map(x=>x.flujo)).size];
  };
@@ -1467,6 +1499,30 @@ test("E-04 ACC-013: la edición en espera conserva la validez del valor capturad
  ejecutar(`globalThis.entrada={dataset:{run:'day'},value:'',validity:{badInput:true},attrs:{},matches:()=>false,setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]}};emitirDocumento('change',{target:entrada});entrada.validity.badInput=false`);
  assert.equal(typeof ejecutarPendiente,"function");ejecutarPendiente();
  assert.equal(ejecutar(`run.day`),1);assert.equal(ejecutar(`entrada.attrs['aria-invalid']`),"true");assert.match(ejecutar(`$('#run-day-error').textContent`),/Día.*entre 1 y 99/);
+});
+test("un movimiento pendiente acepta cambios en notas y se invalida si cambia el tablero",()=>{
+ const pendientes=[];
+ const locks={request(_nombre,_opciones,ejecutar){pendientes.push(ejecutar);return Promise.resolve()}};
+ const ejecutar=app("mesa",{},"fuentes",{locks});
+ ejecutar(`(()=>{
+  const id=byEnglish.get("Shrinking Potion").id;
+  const {adquirida}=editarPartida("añadir",{id,zona:"board",posicion:0},false);
+  selected={zone:"board",key:adquirida.key};
+  movePreview={context:moveContext(run),source:selected,pos:1};
+  const notes={dataset:{run:"notes"},value:"nueva nota",matches:()=>false};
+  emitirDocumento("change",{target:notes});
+  emitirDocumento("click",{target:{closest:()=>({dataset:{act:"confirmMove"}})}});
+ })()`);
+ assert.equal(pendientes.length,2);
+ pendientes.shift()();pendientes.shift()();
+ assert.deepEqual(Array.from(ejecutar(`[run.notes,run.board[0].start]`)),["nueva nota",1]);
+ ejecutar(`(()=>{
+  movePreview={context:moveContext(run),source:selected,pos:3};
+  emitirDocumento("click",{target:{closest:()=>({dataset:{act:"confirmMove"}})}});
+  editarPartida("mover",{source:selected,target:"board",pos:2},false);
+ })()`);
+ pendientes.shift()();
+ assert.equal(ejecutar(`run.board[0].start`),2);
 });
 test("E-04 ACC-008: saltar al contenido conserva la vista y lleva el foco a su región principal",()=>{
  const ejecutar=app("rutas"),html=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");assert.match(html,/<a class="skip" data-skip href="#contenido">/);

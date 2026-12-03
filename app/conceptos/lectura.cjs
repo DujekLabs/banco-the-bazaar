@@ -1,6 +1,6 @@
 "use strict";
 const {norm,porPosicion}=require("../comunes/base.cjs");
-const duraciones=Object.freeze([10,15,30]),duracionInicial=15;
+const duraciones=Object.freeze([10,15,30]),duracionInicial=15,baseMultilanzamiento=1;
 function crearLectura({fichas}){
 const cards=new Map(fichas.map(c=>[c.id,c]));
 const orderedBoard=p=>porPosicion(p.board);
@@ -37,9 +37,15 @@ const relationTags={arma:"Weapon",armas:"Weapon",herramienta:"Tool",herramientas
 function ofTypes(pieces,description,extraTags=new Map()){
  const types=description.split(/ o |, /).map(x=>x.trim());
  const sizes={"item pequeno":1,"item mediano":2,"item grande":3};
- return pieces.filter(o=>types.some(t=>t==="item"||t==="items"||
-  (sizes[t]&&cards.get(o.id).size===sizes[t])||(t==="item encantado"&&o.ench)||
-  (Object.hasOwn(relationTags,t)&&(cards.get(o.id).tags.includes(relationTags[t])||extraTags.get(o.key)?.has(relationTags[t])))));
+ return pieces.filter(o=>types.some(t=>{
+  if(t==="item"||t==="items")return true;
+  if(sizes[t])return cards.get(o.id).size===sizes[t];
+  if(t==="item encantado")return Boolean(o.ench);
+  const known=t.replace(/^items? /,"");
+  if(!Object.hasOwn(relationTags,known))return false;
+  const tag=relationTags[known];
+  return cards.get(o.id).tags.includes(tag)||extraTags.get(o.key)?.has(tag);
+ }));
 }
 function tagsPosicionales(p,board){
  const tags=new Map(),relations=[];
@@ -85,29 +91,31 @@ const distinct=items=>[...new Map(items.map(o=>[o.key,o])).values()];
 const isActive=o=>pieceEffects(o).some(([type])=>type==="Active");
 const tier=o=>cards.get(o.id).tiers[o.tier];
 const metricas=["dano","veneno","quemadura"];
-const medida={dano:"Daño",veneno:"Veneno",quemadura:"Quemadura",regeneracion:"Regeneración",municion:"Munición",multilanzamiento:"Multilanzamiento"};
-const efectoActivo=/^(?:(dano|veneno|quemadura|regeneracion):|(?:inflige|hace) (\d+) de (dano)|(?:(envenena|quema|regenera)))\s*(\d*)$/;
+const medida={dano:"Daño",curacion:"Curación",escudo:"Escudo",veneno:"Veneno",quemadura:"Quemadura",regeneracion:"Regeneración",municion:"Munición",multilanzamiento:"Multilanzamiento"};
+const efectoPorVerbo={cura:"curacion",escuda:"escudo",envenena:"veneno",quema:"quemadura",regenera:"regeneracion"};
 function cantidadActiva(line){
- const m=line.match(efectoActivo);
- if(!m)return null;
- const stat=m[1]||m[3]||{envenena:"veneno",quema:"quemadura",regenera:"regeneracion"}[m[4]];
- const amount=Number(m[2]||m[5]);
- return amount>0?{stat,amount}:null;
+ const cifra=line.match(/^(dano|curacion|escudo|veneno|quemadura|regeneracion):\s*(\d+)$/);
+ const verbo=line.match(/^(cura|escuda|envenena|quema|regenera) (\d+)$/);
+ if(cifra||verbo)return {stat:cifra?.[1]||efectoPorVerbo[verbo[1]],amount:Number((cifra||verbo)[2])};
+ const dano=line.match(/^(?:inflige|hace) (\d+) de dano$/);
+  if(dano)return {stat:"dano",amount:Number(dano[1])};
+ const salud=line.match(/^reduce la salud maxima de un enemigo en (\d+)%$/);
+ return salud?{stat:"saludmaxima",amount:Number(salud[1])}:null;
 }
 function partesDeEfecto(text){return text.split(/\n+|\.\s+/).map(parte=>parte.trim().replace(/\.$/,"")).filter(Boolean);}
 function accionesDeCarta(o){
  return pieceEffects(o).flatMap(([type,text])=>{
-  if(type!=="Active")return [];
+  if(type!=="Active"&&!(type==="Enchant"&&isActive(o)))return [];
   return partesDeEfecto(text).flatMap(parte=>{
    const line=norm(parte);
-   const condicion=line.match(/^si esto es adyacente a un item de (regeneracion|quemadura|veneno), (.+)$/);
+   const condicion=line.match(/^si esto es adyacente a un item de (regeneracion|quemadura|veneno|curacion|escudo), (.+)$/);
    const efecto=cantidadActiva(condicion?.[2]||line);
-   return efecto?[{...efecto,requiere:condicion?.[1],texto:parte}]:[];
+   return efecto?.amount>0?[{...efecto,requiere:condicion?.[1],texto:parte}]:[];
   });
  });
 }
 function contribucionesPosicionales(p){
- const board=orderedBoard(p);
+ const board=orderedBoard(p),positional=tagsPosicionales(p,board);
  const declared=new Map(board.map(o=>[o.key,accionesDeCarta(o)]));
  const effects=new Map(board.map(o=>[o.key,[]])), relations=[];
  const add=(from,to,kind,stat,amount,text,label= `+${amount} ${medida[stat]}`)=>{
@@ -136,10 +144,15 @@ function contribucionesPosicionales(p){
    }
    const multi=line.match(/^esto (?:tiene|gana) \+(\d+) (?:de )?multilanzamiento por cada (.+) adyacente$/);
    if(multi&&declared.has(source.key)){
-    const sources=ofTypes(neighbours(p,source),multi[2]);
+    const sources=ofTypes(neighbours(p,source),multi[2],positional.tags);
     add(sources,[source],"multi","multilanzamiento",Number(multi[1])*sources.length,text);
    }
-   const global=line.match(/^tus (otros )?items(?: de (veneno|quemadura))? tienen \+(\d+) de (dano|veneno|quemadura|municion maxima)$/);
+   const composicion=line.match(/^esto (?:tiene|gana) \+(\d+) (?:de )?multilanzamiento por cada otr[ao] (.+) que tengas$/);
+   if(composicion&&declared.has(source.key)){
+    const sources=ofTypes(board.filter(o=>o.key!==source.key),composicion[2],positional.tags);
+    add(sources,[source],"multi","multilanzamiento",Number(composicion[1])*sources.length,text);
+   }
+   const global=line.match(/^tus (otros )?items(?: de (veneno|quemadura))? tienen \+(\d+) de (dano|veneno|quemadura|escudo|curacion|regeneracion|municion maxima)$/);
    if(global){
     const stat=global[4]==="municion maxima"?"municion":global[4];
     const targets=board.filter(o=>(!global[1]||o.key!==source.key)&&accepts(o,stat)&&(!global[2]||accepts(o,global[2])));
@@ -153,31 +166,43 @@ function contribucionesPosicionales(p){
    }
   }
  }
- return {effects,relations};
+ return {effects,relations,positional};
+}
+function lanzamiento(piece,{effects,relations}){
+ const base=tier(piece),bonuses=relations.filter(r=>r.to.some(target=>target.key===piece.key));
+ const bonus=(kind,stat)=>bonuses.filter(r=>r.kind===kind&&r.stat===stat).reduce((total,r)=>total+r.amount,0);
+ const amounts={};
+ for(const {stat,amount} of effects.get(piece.key))amounts[stat]=(amounts[stat]||0)+amount+bonus("bonus",stat);
+ let multi=(base.multilanzamiento||baseMultilanzamiento)+bonus("multi","multilanzamiento");
+ for(const [type,text] of pieceEffects(piece)){
+  if(type!=="Enchant")continue;
+  const line=norm(text).replace(/\.$/,"");
+  const extra=line.match(/^esto tiene \+(\d+) (?:de )?multilanzamiento$/);
+  if(extra)multi+=Number(extra[1]);
+  const derived=line.match(/^(cura|escuda) igual al (dano|escudo|veneno) de este item$/);
+  if(derived&&isActive(piece)&&amounts[derived[2]]){
+   const stat=efectoPorVerbo[derived[1]];
+   amounts[stat]=(amounts[stat]||0)+amounts[derived[2]]+bonus("bonus",stat);
+  }
+ }
+ return {amounts,multi,ammo:base.municion?base.municion+bonus("bonus","municion"):null};
 }
 function estimate(p,seconds=duracionInicial){
  if(!duraciones.includes(seconds))throw new RangeError("Duración de simulación no admitida.");
- const {effects,relations}=contribucionesPosicionales(p);
+ const posicion=contribucionesPosicionales(p),{relations}=posicion;
  const totals=Object.fromEntries(metricas.map(stat=>[stat,0]));
  const timing=orderedBoard(p).filter(isActive).map(o=>{
-  const base=tier(o),bonuses=relations.filter(r=>r.to.some(target=>target.key===o.key));
-  const bonus=(kind,stat)=>bonuses.filter(r=>r.kind===kind&&r.stat===stat).reduce((sum,r)=>sum+r.amount,0);
+  const base=tier(o),{amounts,multi,ammo}=lanzamiento(o,posicion);
   const timed=Number.isFinite(base.segundos)&&base.segundos>0;
   let cycles=timed?Math.floor(seconds/base.segundos+Number.EPSILON*seconds):0;
-  if(base.municion)cycles=Math.min(cycles,base.municion+bonus("bonus","municion"));
-  const extraMulti=pieceEffects(o).filter(([type])=>type==="Enchant").reduce((sum,[,text])=>{
-   const match=norm(text).match(/^esto tiene \+(\d+) (?:de )?multilanzamiento$/);
-   return sum+(match?Number(match[1]):0);
-  },0);
-  const multi=(base.multilanzamiento||1)+bonus("multi","multilanzamiento")+extraMulti;
-  return {piece:o,cycles,multi,tick:Math.round((base.segundos||0)*1000),bonus};
+  if(ammo!==null)cycles=Math.min(cycles,ammo);
+  return {piece:o,cycles,multi,tick:Math.round((base.segundos||0)*1000),amounts};
  });
  const byKey=new Map(timing.map(o=>[o.piece.key,o]));
- const pieces=timing.map(({piece,cycles,multi,tick,bonus})=>{
+ const pieces=timing.map(({piece,cycles,multi,tick,amounts})=>{
   const growth=relations.filter(r=>r.kind==="growth"&&r.to[0].key===piece.key);
   const values=Object.fromEntries(metricas.map(stat=>{
-   const actions=effects.get(piece.key).filter(a=>a.stat===stat);
-   const sum=actions.reduce((total,a)=>total+a.amount+bonus("bonus",stat),0);
+   const sum=amounts[stat]||0;
    let count=sum*cycles*multi;
    for(const rule of growth.filter(r=>r.stat===stat&&sum>0)){
     for(let cycle=1;cycle<=cycles;cycle++)for(const source of rule.from){
@@ -216,8 +241,13 @@ function possibleUsers(p,listener,description,states,flyers,tags){
  }
  return ofTypes(pool,description,tags);
 }
-function boardRelations(p){
- const board=orderedBoard(p),states=temperatureMap(p),{tags,relations:tagRelations}=tagsPosicionales(p,board),{relations}=contribucionesPosicionales(p),flights=[],hasteTargets=[],burners=board.filter(burns);
+function analizarRelaciones(p,posicion=contribucionesPosicionales(p)){
+ const indicadores=new Map();
+ function registrarTiempo(piece,stat,seconds,conditional=false){
+  if(!indicadores.has(piece.key))indicadores.set(piece.key,[]);
+  indicadores.get(piece.key).push({stat,value:Number(seconds.replace(",",".")),conditional});
+ }
+ const board=orderedBoard(p),states=temperatureMap(p),{tags,relations:tagRelations}=posicion.positional,relations=[...posicion.relations],flights=[],hasteTargets=[],burners=board.filter(burns);
  relations.push(...tagRelations);
  const add=(from,to,kind,label,text,conditional=false)=>{
   if(from.length&&to.length)relations.push({from,to,kind,label,text,conditional});
@@ -233,13 +263,26 @@ function boardRelations(p){
    if(type==="Active"){
     const fly=flightAction(p,o,text);
     if(fly){flights.push({...fly,source:o,text});if(fly.direct)add([o],fly.targets,"flight",fly.starts&&fly.stops?"Despegue / aterrizaje":fly.starts?"Despegue":"Aterrizaje",text);}
-    const timed=line.match(/^(carga|apresura) (?:los |las |la )?(.+?) adyacentes? \d+(?:[,.]\d+)? segundos?$/);
-    if(timed){const targets=ofTypes(near,timed[2],tags);add([o],targets,timed[1]==="carga"?"charge":"haste",timed[1]==="carga"?"Carga":"Prisa",text);if(timed[1]==="apresura")hasteTargets.push({source:o,targets});}
-    const randomHaste=line.match(/^apresura (?:un item|\d+ item\(s\)) \d+(?:[,.]\d+)? segundos?$/);
-    if(randomHaste){add([o],board,"haste","Prisa · destino posible",text,true);hasteTargets.push({source:o,targets:board});}
-    if(/^apresura un item adyacente \d+(?:[,.]\d+)? (?:s|segundos?)$/.test(line)){
-    add([o],near,"haste","Prisa adyacente",text,near.length>1);hasteTargets.push({source:o,targets:near});
-   }
+    const timed=line.match(/^(carga|apresura) (?:los |las |la |un )?(.+?) adyacentes? (\d+(?:[,.]\d+)?) (?:s|segundos?)$/);
+    if(timed){
+     const prisa=timed[1]==="apresura",singular=line.startsWith("apresura un item adyacente");
+     const targets=ofTypes(near,timed[2],tags);
+     add([o],targets,prisa?"haste":"charge",prisa?(singular?"Prisa adyacente":"Prisa"):"Carga",text,singular&&targets.length>1);
+     if(prisa)hasteTargets.push({source:o,targets});
+     if(targets.some(isActive))registrarTiempo(o,prisa?"prisa":"carga",timed[3]);
+    }
+    const randomHaste=line.match(/^apresura (?:un item|\d+ item\(s\)) (\d+(?:[,.]\d+)?) (?:s|segundos?)$/);
+    if(randomHaste){
+     add([o],board,"haste","Prisa · destino posible",text,true);
+     hasteTargets.push({source:o,targets:board});
+     if(board.some(isActive))registrarTiempo(o,"prisa",randomHaste[1]);
+    }
+    const core=line.match(/^apresura tu nucleo (\d+(?:[,.]\d+)?) (?:s|segundos?)$/);
+    if(core){
+     const targets=board.filter(n=>isActive(n)&&cards.get(n.id).tags.includes("Core"));
+     add([o],targets,"haste","Prisa al núcleo",text,targets.length>1);
+     if(targets.length){registrarTiempo(o,"prisa",core[1]);hasteTargets.push({source:o,targets});}
+    }
    if(/^duplica la quemadura de un item$/.test(line))add([o],burners,"burn","Duplica quemadura",text,true);
    }
   }
@@ -270,13 +313,20 @@ function boardRelations(p){
   const use=line.match(/^cuando usas (un |una |otr[oa] )(.+?)(?:,| →)/);
   if(use){
    const users=possibleUsers(p,listener,use[2],states,flyers,tags).filter(o=>!use[1].startsWith("otr")||o.key!==listener.key);
-   const charges=/(?:,| →) carga esto /.test(line);
+   const charges=line.match(/(?:,| →) carga esto (\d+(?:[,.]\d+)?) (?:s\b|segundos?\b)/);
    const knownGrowth=relations.some(r=>r.kind==="growth"&&r.to[0].key===listener.key&&r.text===text);
    if(!knownGrowth)add(users,[listener],charges?"charge":"use",charges?"Carga al usar":"Al usar",text,true);
-   if(/apresura el otro item adyacente/.test(line))for(const user of users){
-    const target=neighbours(p,listener).filter(o=>o.key!==user.key);
-    add([user],target,"haste","Prisa a través del vecino",text,true);
-    if(target.length)hasteTargets.push({source:listener,targets:target});
+   if(charges&&users.length)registrarTiempo(listener,"carga",charges[1],true);
+   const bridge=line.match(/apresura el otro item adyacente (\d+(?:[,.]\d+)?) (?:s|segundos?)$/);
+   if(bridge){
+    let activeTarget=false;
+    for(const user of users){
+     const target=neighbours(p,listener).filter(o=>o.key!==user.key);
+     add([user],target,"haste","Prisa a través del vecino",text,true);
+     if(target.length)hasteTargets.push({source:listener,targets:target});
+     activeTarget||=target.some(isActive);
+    }
+    if(activeTarget)registrarTiempo(listener,"prisa",bridge[1],true);
    }
    if(/, tus items ganan \d+ de quemadura$/.test(line)&&users.length)add([listener],board,"burn","Quemadura al usar",text,true);
   }
@@ -295,7 +345,19 @@ function boardRelations(p){
   }
   if(/^cuando apresuras esto, gana \d+ de escudo$/.test(line))add(distinct(hasteTargets.filter(h=>h.targets.some(t=>t.key===listener.key)).map(h=>h.source)),[listener],"shield","Escudo con prisa",text,true);
  }
- return relations;
+ return {relations,indicadores};
+}
+function boardRelations(p){return analizarRelaciones(p).relations;}
+function boardChips(p){
+ const posicion=contribucionesPosicionales(p);
+ const {indicadores}=analizarRelaciones(p,posicion);
+ return new Map(orderedBoard(p).map(piece=>{
+  const {amounts,multi,ammo}=lanzamiento(piece,posicion);
+  const chips=Object.entries(amounts).filter(([,value])=>value>0).map(([stat,value])=>({stat,value,conditional:false}));
+  if(ammo)chips.push({stat:"municion",value:ammo,conditional:false});
+  if(multi>baseMultilanzamiento)chips.push({stat:"multilanzamiento",value:multi,conditional:false});
+  return [piece.key,[...chips,...(indicadores.get(piece.key)||[])]];
+ }));
 }
 
 function grafo(p){
@@ -313,6 +375,6 @@ function activationGroups(p){
  }
  return {groups:[...times].sort(([a],[b])=>a-b).map(([seconds,pieces])=>({seconds,pieces})),withoutTime};
 }
-return Object.freeze({temperatureMap,boardRelations,grafo,activationGroups,estimate,duraciones,duracionInicial});
+return Object.freeze({temperatureMap,boardRelations,boardChips,grafo,activationGroups,estimate,duraciones,duracionInicial,baseMultilanzamiento});
 }
 module.exports={crearLectura};

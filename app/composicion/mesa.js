@@ -2,8 +2,60 @@
 let selected=null, previewId=null, drag=null, movePreview=null;
 const temperatures={"frío":"Enfriado",calor:"Calentado","?":"Sin confirmar"};
 function selectedPiece(p=run){return selected?p[selected.zone]?.find(o=>o.key===selected.key):null;}
+const boardEffectStyles={
+ dano:["Daño","damage"],curacion:["Curación","heal"],escudo:["Escudo","shield"],
+ quemadura:["Quemadura","burn"],veneno:["Veneno","poison"],regeneracion:["Regeneración","regen"],
+ saludmaxima:["Reducción de salud máxima","healthLoss"," %"],prisa:["Prisa","haste"," s"],carga:["Carga","charge"," s"],
+ multilanzamiento:["Multilanzamiento","repeat"],municion:["Munición inicial","ammo"]
+};
+function chipValue(stat,value){return stat==="multilanzamiento"?`×${value}`:combatNumber(value)+(boardEffectStyles[stat][2]||"");}
+function chipLabel({stat,value,conditional,previous}){
+ const nombre=boardEffectStyles[stat][0];
+ const change=previous===undefined?"":`, antes ${chipValue(stat,previous)}`;
+ return `${nombre} ${chipValue(stat,value)}${conditional?", con condición":""}${change}`;
+}
+function chipMarkup(chips){
+ const ordered=Object.keys(boardEffectStyles).flatMap(stat=>chips.filter(effect=>effect.stat===stat));
+ return ordered.map(chip=>{
+  const {stat,value,conditional,previous}=chip;
+  const delta=previous===undefined?0:value-previous;
+  return `<span class="board-chip chip-${stat}${delta?" chip-changed":""}" data-board-effect="${stat}" title="${esc(chipLabel(chip))}">
+   ${icon(boardEffectStyles[stat][1])}<b>${chipValue(stat,value)}${conditional?"*":""}</b>${delta?`<small>${delta>0?"+":""}${combatNumber(delta)}</small>`:""}</span>`;
+ }).join("");
+}
+function compareBoardEffects(previous=[],next){
+ if(next===undefined)return previous;
+ const past=[...previous];
+ const compared=next.map(chip=>{
+  const index=past.findIndex(item=>item.stat===chip.stat&&item.conditional===chip.conditional);
+  const value=index>=0?past.splice(index,1)[0].value:chip.stat==="multilanzamiento"?baseBoardMulticast:0;
+  return value===chip.value?chip:{...chip,previous:value};
+ });
+ return [...compared,...past.map(chip=>({...chip,previous:chip.value,value:chip.stat==="multilanzamiento"?baseBoardMulticast:0}))];
+}
+function paintBoardPreview(frame,after){
+ if(!frame)return;
+ const note=$("#mesa [data-board-preview-note]");
+ if(note)note.hidden=!after;
+ const before=boardEffects(run),next=after?boardEffects(after):null;
+ const changed=[];
+ for(const card of frame.querySelectorAll(".board-card[data-piece]")){
+  const key=card.dataset.piece;
+  const chips=compareBoardEffects(before.get(key),next?.get(key));
+  const differences=chips.filter(chip=>chip.previous!==undefined);
+  card.querySelector("[data-board-chips]").innerHTML=chipMarkup(chips);
+  card.querySelector(".board-effect-description").textContent=chips.map(chipLabel).join(". ");
+  if(differences.length)changed.push({key,chips:differences});
+ }
+ if(next)for(const piece of after.board){
+  if(before.has(piece.key))continue;
+  const chips=next.get(piece.key);
+  if(chips?.length)changed.push({key:piece.key,chips});
+ }
+ return changed;
+}
 function boardHtml(p,editable,pendientes=[]){
- const states=temperatureMap(p);
+ const states=temperatureMap(p),effects=boardEffects(p);
  const slots=Array.from({length:p.capacity},(_,i)=>{
   const ocupado=p.board.some(o=>i>=o.start&&i<o.start+cards.get(o.id).size);
   return editable&&!ocupado?`<button class="slot" style="grid-column:${i+1}" data-pos="${i}" aria-label="Hueco ${i+1}">＋</button>`:`<span class="slot" style="grid-column:${i+1}" aria-hidden="true"></span>`;
@@ -11,12 +63,15 @@ function boardHtml(p,editable,pendientes=[]){
  const objs=p.board.map(o=>{
   const c=cards.get(o.id),chosen=editable&&selected?.key===o.key;
   const temp=[...states.get(o.key)].map(t=>temperatures[t]).join(" y ");
-  return `<button draggable="${editable}" class="board-card ${norm(o.tier)} ${chosen?"selected":""}" style="grid-column:${o.start+1}/span ${c.size}" data-piece="${o.key}" data-zone="board" data-pos="${o.start}" ${editable?`aria-pressed="${chosen}"`:""} aria-label="${esc(c.es)}, ${o.tier}, hueco ${o.start+1}${temp?", "+temp:""}">${nativeArt(c,o.tier)}<span class="board-word">${esc(c.es)}</span>${temp?`<span class="temp-pin" title="${temp}">${temp.includes("Enfriado")?"❄":""}${temp.includes("Calentado")?"♨":""}</span>`:""}</button>`;
+  const chips=effects.get(o.key)||[],description=`board-effects-${editable?"mesa":"build"}-${esc(o.key)}`;
+  const pin=temp?`<span class="temp-pin" title="${temp}">${temp.includes("Enfriado")?"❄":""}${temp.includes("Calentado")?"♨":""}</span>`:"";
+  const overlay=`<span class="board-overlay" aria-hidden="true">${pin}<span class="board-chip-stack" data-board-chips>${chipMarkup(chips)}</span></span><span class="board-effect-description" id="${description}">${esc(chips.map(chipLabel).join(". "))}</span>`;
+  return `<button draggable="${editable}" class="board-card ${norm(o.tier)} ${chosen?"selected":""}" style="grid-column:${o.start+1}/span ${c.size}" data-piece="${o.key}" data-zone="board" data-pos="${o.start}" ${editable?`aria-pressed="${chosen}"`:""} aria-describedby="${description}" aria-label="${esc(c.es)}, ${o.tier}, hueco ${o.start+1}${temp?", "+temp:""}">${nativeArt(c,o.tier)}${overlay}<span class="board-word">${esc(c.es)}</span></button>`;
  }).join("");
  const labels=Array.from({length:p.capacity},(_,i)=>`<span class="num">${i+1}</span>`).join("");
  const sockets=p.hero==="Jules"?`<div class="socket-row" style="--cap:${p.capacity}">${Array.from({length:p.capacity},(_,i)=>`<button class="socket s-${norm(p.sockets[i]||"vacio")}" data-socket="${i}" ${editable?"":"disabled"} aria-label="Temperatura del hueco ${i+1}: ${temperatures[p.sockets[i]]||"sin efecto"}" title="${i+1} · ${temperatures[p.sockets[i]]||"Sin efecto"}">${({"frío":"❄",calor:"♨","?":"?"})[p.sockets[i]]||"·"}</button>`).join("")}</div>`:"";
  const inciertas=pendientes.map(({start,size,id})=>`<span class="board-card build-pendiente" style="grid-column:${start+1}/span ${size}">${id?esc(cards.get(id).es):"Sin identificar"}</span>`).join("");
- return `<div class="board-scroll"><div class="board-frame" style="--cap:${p.capacity}"><div class="board-track">${slots}${objs}${inciertas}</div><div class="slot-labels">${labels}</div>${sockets}</div></div>`;
+ return `<div class="board-scroll"><div class="board-frame" style="--cap:${p.capacity}"><div class="board-track">${slots}${objs}${inciertas}</div><div class="slot-labels">${labels}</div>${sockets}</div></div>${p.board.length?'<p class="board-effects-note">Valores iniciales calculados por uso · munición inicial · * depende de una condición<span data-board-preview-note hidden> · <strong>Vista previa</strong> · +/− cambio respecto a tu mesa</span></p>':""}`;
 }
 function pieceStrip(p,zone,editable,{arrastrar=editable}={}){
  if(!p[zone].length)return `<p class="quiet">${zone==="skills"?"Sin habilidades registradas.":"El baúl está vacío."}</p>`;
@@ -43,7 +98,7 @@ function moveChoices(p,source){
  }
  return results.sort((a,b)=>a.start-b.start);
 }
-function moveComparison({after,change}){
+function moveComparison({after,change},updatedChips=[]){
  const before=estimateCombat(run,combatSeconds).totals,applied=estimateCombat(after,combatSeconds).totals;
  const stats=combatMetrics.filter(([key])=>applied[key]!==before[key]).map(([key,label])=>{
   const delta=applied[key]-before[key];
@@ -58,7 +113,8 @@ function moveComparison({after,change}){
  });
  const pieces=[...change.toBoard,...change.moved.map(o=>o.piece)];
  const changes=pieces.map(piece=>`${cards.get(piece.id).es} a ${graphPieceLabel(piece).toLowerCase()}`);
- return `<p id="move-summary"><strong>${esc(changes.join(" · "))}</strong><br>${stats?`${combatSeconds} s · ${stats}`:"Las cifras estimadas se mantienen."}</p>
+ return `<p id="move-summary"><strong>${esc(changes.join(" · "))}</strong><br>${stats?`${combatSeconds} s · ${stats}`:`La estimación a ${combatSeconds} s se mantiene.`}</p>
+ ${updatedChips.length?`<p>${updatedChips.map(({key,chips})=>esc(cards.get(after.board.find(o=>o.key===key).id).es+" · "+chips.map(chipLabel).join(", "))).join(" · ")}</p>`:""}
  ${lists.some(items=>items.length)?`<div class="move-relations">${lists.map((items,i)=>items.length?`<div><strong>${i?"Conexiones nuevas":"Conexiones perdidas"}</strong><ul>${items.map(item=>`<li>${esc(item)}</li>`).join("")}</ul></div>`:"").join("")}</div>`:"<p>Las conexiones reconocidas se conservan.</p>"}`;
 }
 function moveContext(p){
@@ -80,10 +136,11 @@ function refreshMovePreview(){
  const panel=$("#mesa [data-move-comparison]");
  if(!panel||!currentMovePreview())return;
  const proposal=movePreview.pos===null?null:tryBoardMove(run,movePreview.source,movePreview.pos);
- panel.innerHTML=proposal?moveComparison(proposal):"";
+ const frame=$("#mesa .board-frame");
+ const chipChanges=paintBoardPreview(frame,proposal?.after);
+ panel.innerHTML=proposal?moveComparison(proposal,chipChanges):"";
  $('#mesa [data-act="confirmMove"]').disabled=!proposal;
  const destination=proposal?.after.board.find(o=>o.key===movePreview.source.key);
- const frame=$("#mesa .board-frame");
  showMoveFootprint(frame,destination);
  if(destination){
   const scroll=frame.closest(".board-scroll"),bounds=scroll.getBoundingClientRect();
