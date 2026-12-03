@@ -6,6 +6,69 @@ const vm = require("node:vm");
 const {createRequire}=require("node:module");
 const {createHash}=require("node:crypto");
 
+test("el código reconstruye los huecos pendientes y rechaza variantes y solapamientos inválidos",()=>{
+  const evaluar=app();
+  const r=evaluar(`(() => {
+    const carta=byEnglish.get("Freefall Simulator");
+    const mesa={...emptyRun(),name:"Ráfagas de Stelle",notes:"¡Prueba!",capacity:10,
+       board:[{...piece(carta),start:1}]};
+    const entrada={mesa,pendientes:[{start:0,size:1}]};
+    const salida=intercambioBuild.codificar(entrada);
+    return {
+      valida:intercambioBuild.leer(salida.codigo),canonica:intercambioBuild.codificar({...entrada,mesa:{...mesa,board:[{...mesa.board[0],key:"otra"}]}}).codigo===salida.codigo,
+      solapada:intercambioBuild.codificar({...entrada,pendientes:[{start:2,size:1}]}).ok,
+      rota:intercambioBuild.leer("TB1.e30!").ok,
+      ajena:intercambioBuild.codificar({...entrada,mesa:{...mesa,board:[{...mesa.board[0],tier:"Inventada"}]}}).ok
+    };
+  })()`);
+  assert.equal(r.valida.ok,true);
+  assert.equal(r.valida.mesa.board[0].start,1);
+  assert.equal(r.valida.mesa.notes,"¡Prueba!");
+  assert.equal(r.valida.pendientes[0].start,0);
+  assert.equal(r.canonica,true);
+  assert.equal(r.solapada,false);
+  assert.equal(r.rota,false);
+  assert.equal(r.ajena,false);
+});
+
+test("el banco publica solo desde la cuenta de Jorge y lee solo sus fichas válidas",async()=>{
+  const {crearBancoBuilds}=require("../app/conceptos/banco-builds.cjs");
+  const cuenta=243517237;
+  const codigo="TB1.prueba";
+  const token="github_pat_"+"prueba".repeat(4);
+  const evento={number:73,state:"open",title:"[Build] Composición publicada",user:{id:cuenta},body:codigo};
+  const peticiones=[];
+  let autentica=0;
+  let perderRespuesta=true;
+  const banco=crearBancoBuilds({
+    pedir:async (url,opciones)=>{
+      peticiones.push({url,opciones});
+      if(opciones.method==="POST"&&perderRespuesta){
+        perderRespuesta=false;
+        throw Error("Respuesta interrumpida tras guardar");
+      }
+      const datos=url.endsWith("/user")?{id:autentica}:
+        opciones.method==="POST"?evento:
+        url.includes("?")?[evento,{...evento,number:74,user:{id:1}},{...evento,number:75,body:"otro"}]:evento;
+      return new Response(JSON.stringify(datos),{headers:{link:'<https://api.github.com/x?page=2>; rel="next"'}});
+    }
+  });
+  assert.equal((await banco.publicar(codigo)).ok,false);
+  assert.equal((await banco.conectar(token)).ok,false);
+  autentica=cuenta;
+  assert.equal((await banco.conectar(token)).ok,true);
+  assert.equal((await banco.publicar(codigo)).codigo,"sin_confirmacion");
+  assert.equal((await banco.publicar(codigo)).build.numero,73);
+  assert.equal((await banco.publicar(codigo)).ok,true);
+  assert.equal(peticiones.filter(p=>p.opciones.method==="POST").length,1);
+  assert.deepEqual((await banco.consultar()).builds.map(b=>b.numero),[73]);
+  assert.equal((await banco.abrir(73)).build.numero,73);
+  assert.equal(peticiones.at(-1).opciones.headers.Authorization,undefined);
+  assert.equal(peticiones.every(p=>p.opciones.redirect==="error"),true);
+  banco.desconectar();
+  assert.equal((await banco.publicar(codigo)).ok,false);
+});
+
 function app(view=null,initial={},formato='fuentes',opciones={}) {
   const storage=initial instanceof Map?initial:new Map(Object.entries(initial)),nodes=new Map(),eventos=new Map(),eventosDocumento=new Map();
   const node=selector=>{if(!nodes.has(selector))nodes.set(selector,{innerHTML:"",open:false,hidden:false,dataset:{},style:{},
@@ -32,7 +95,7 @@ function app(view=null,initial={},formato='fuentes',opciones={}) {
     vm.runInContext(js,context,{filename:formato});
     return code=>vm.runInContext(code,context);
   }
-  for (const file of ["entorno.js","catalogo.js","lectura-vista.js","mesa.js","fichas.js","rutas-vista.js"]) {
+  for (const file of ["entorno.js","catalogo.js","lectura-vista.js","mesa.js","builds-compartidas.js","fichas.js","rutas-vista.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname,"..","app","composicion",file),"utf8"),context,{filename:file});
   }
   if(view)vm.runInContext(fs.readFileSync(path.join(__dirname,"..","app","composicion","inicio.js"),"utf8"),context,{filename:"inicio.js"});

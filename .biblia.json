@@ -44,6 +44,12 @@
         "app/conceptos/archivo.cjs"
       ]
     },
+    "Intercambio de build": {
+      "rutas": ["app/conceptos/intercambio-build.cjs"]
+    },
+    "Banco de builds": {
+      "rutas": ["app/conceptos/banco-builds.cjs"]
+    },
     "Build objetivo": {
       "rutas": [
         "app/conceptos/objetivo.cjs"
@@ -81,7 +87,8 @@
     "rutas": [
       "index.html",
       "app/composicion",
-      "tools/ensamblar_web.py"
+      "tools/ensamblar_web.py",
+      "tools/codigo_build.cjs"
     ]
   },
   "ignorar": [

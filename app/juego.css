@@ -224,6 +224,25 @@ select option {color:var(--ink);background:#241e28}
 .board-track .slot{aspect-ratio:1/2;width:100%;height:auto;align-self:start}
 .board-card{align-self:start;display:flex;flex-direction:column;align-items:stretch;overflow:visible;min-width:0;box-shadow:none}
 .board-card .native-art{width:100%;height:auto}
+.build-import label,.build-bank label,.build-publicar label,#build-copia label{display:block;margin:10px 0 5px}
+.build-import textarea,.build-bank input,.build-publicar input,#build-copia textarea{
+ width:100%;min-width:0;padding:9px 10px;border:1px solid var(--control-edge);border-radius:5px;background:#1c181f
+}
+.build-import textarea,#build-copia textarea{display:block;resize:vertical;overflow-wrap:anywhere}
+.build-import textarea[aria-invalid=true],.build-publicar input[aria-invalid=true]{border:2px solid #ffb1a3}
+#build-uso-ayuda{margin:0 0 12px}
+#builds .page-head > div:first-child,#builds .notes{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.build-bank input{max-width:28rem}
+.build-publicar{margin:0 0 16px}
+.build-publicar summary{padding:5px 0;cursor:pointer}
+.build-publicar p{margin:6px 0}
+.build-publicar input{max-width:28rem}
+.build-publicar a,.build-publicaciones a,#build-importada a{text-decoration:underline;text-underline-offset:3px}
+.build-publicaciones{list-style:none;padding:0;margin:6px 0 12px}
+.build-publicaciones li{display:flex;flex-wrap:wrap;gap:6px 15px;align-items:center;padding:6px 0;border-bottom:1px solid var(--edge)}
+.build-publicaciones a{display:inline-flex;align-items:center;min-height:28px;overflow-wrap:anywhere}
+.build-publicaciones span{color:var(--muted)}
+.board-card.build-pendiente{align-self:stretch;justify-content:center;text-align:center;padding:3px;background:#352832;border:2px dashed #b49b87;color:#f6e0c7;font-size:clamp(10px,1.3vw,15px);overflow-wrap:anywhere}
 .board-word{position:static;display:block;background:none;text-shadow:none;text-align:center;padding:5px 3px;min-height:2.4em;font-size:clamp(10px,1.03vw,13px);overflow-wrap:anywhere}
 .inventory-art{width:64px;min-width:64px;display:grid;place-items:center}
 .inventory-art .native-art{width:min(100%,calc(44px * var(--ratio)));height:auto}

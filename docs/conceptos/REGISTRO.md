@@ -7,6 +7,8 @@
 | Lectura de mesa | Explicar qué piezas interactúan dada su colocación. | Reglas de interpretación. Vecindad, temperatura efectiva y explicaciones son derivadas. | [Lectura de mesa](lectura-de-mesa.md) |
 | Build ganadora | Consultar una partida de referencia con su resultado y sus incertidumbres. | Identificador editorial, resultado, composición documentada, portada, notas y datos confirmados. | [Build ganadora](build-ganadora.md) |
 | Archivo de builds | Conservar una copia de una partida que se pueda recuperar. | Clave de la copia e instantánea independiente con el estado de la partida al guardarla. | [Archivo de builds](archivo-de-builds.md) |
+| Intercambio de build | Transportar una composición por un código. | Formato de intercambio y validación de huecos pendientes. | [Intercambio de build](intercambio-de-build.md) |
+| Banco de builds | Compartir y consultar builds públicas. | Identidad, estado de publicación y código de la instantánea. | [Banco de builds](banco-de-builds.md) |
 | Build objetivo | Saber qué piezas faltan para reunir una composición elegida. | Nombre y lista de variantes buscadas, incluidas sus repeticiones. | [Build objetivo](build-objetivo.md) |
 | Ruta de build | Orientar las compras, mejoras y disposición durante una partida. | Guía editorial, etapas por huecos, ramas, objetivos, alternativas y prioridades; selección de ruta y variante. | [Ruta de build](ruta-de-build.md) |
 | Parches oficiales | Consultar los parches recientes del juego y abrir las notas de Tempo. | Proyección derivada del RSS oficial de Steam y fecha de consulta. | [Parches oficiales](parches-oficiales.md) |
@@ -23,6 +25,8 @@
 | Lectura de mesa | [lectura.cjs](../../app/conceptos/lectura.cjs) | Reglas, relaciones y temperaturas derivadas de la disposición proyectada. |
 | Build ganadora | [ganadoras.cjs](../../app/conceptos/ganadoras.cjs) | Definiciones editoriales enlazadas por ID estable del banco. |
 | Archivo de builds | [archivo.cjs](../../app/conceptos/archivo.cjs) | Instantáneas independientes, clave local `banco-the-bazaar-v1-builds`. |
+| Intercambio de build | [intercambio-build.cjs](../../app/conceptos/intercambio-build.cjs), [codigo_build.cjs](../../tools/codigo_build.cjs) | Transformación reproducible sin almacén. |
+| Banco de builds | [banco-builds.cjs](../../app/conceptos/banco-builds.cjs) | Publicaciones en GitHub. Sesión del publicador en memoria. |
 | Build objetivo | [objetivo.cjs](../../app/conceptos/objetivo.cjs) | Requisitos propios; progreso derivado de las posesiones proyectadas. |
 | Ruta de build | [ruta.cjs](../../app/conceptos/ruta.cjs), [ruta-datos.cjs](../../app/conceptos/ruta-datos.cjs) | Guía editorial, elección y ofertas; etapa, prioridades e intenciones derivadas. |
 | Parches oficiales | [parches.cjs](../../app/conceptos/parches.cjs), [actualizar_parches.py](../../tools/actualizar_parches.py) | Copia pública generada desde el RSS de Steam. |

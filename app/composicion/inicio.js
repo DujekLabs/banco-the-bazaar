@@ -43,7 +43,7 @@ function recuperarDatos(){
 }
 function deleteAll(){
  if(!window.confirm("¿Borrar de este navegador la partida, el objetivo, la ruta y todas tus builds guardadas? Esta acción no se puede deshacer. Exporta tus datos antes si quieres conservarlos."))return;
- return mutacionUi(()=>{if(resultado(sistema.borrarTodo({confirmado:true}))){selected=null;picking=null;previewId=null;previewRun=null;cerrarDialogo();resetRouteUi();runEditor();notice("Datos locales borrados.");}});
+ return mutacionUi(()=>{if(resultado(sistema.borrarTodo({confirmado:true}))){selected=null;picking=null;previewId=null;previewRun=null;limpiarImportacionBuild();cerrarDialogo();resetRouteUi();runEditor();notice("Datos locales borrados.");}});
 }
 function mensajeErrorCampo(campo,r){
  if(["huecos_invalidos","temperatura_invalida"].includes(r.codigo)&&campo==="capacity")return r.mensaje;
@@ -89,7 +89,13 @@ const actions={
  },
  filterToggle(){mobileFilters=!mobileFilters;$("#filters").classList.toggle("opened",mobileFilters);$(".filter-toggle").setAttribute("aria-expanded",mobileFilters);},
  close:cerrarDialogo,
- allBuilds(){previewId=null;buildsView();},
+ allBuilds(){previewId=null;go("builds");},
+ copiarCodigoBuild,
+ copiarEnlaceBuild(){if(vistaPublica)copiarDatoBuild(enlaceBuildPublica(vistaPublica.numero),"Enlace");},
+ cargarBancoBuilds,
+ actualizarBancoBuilds(){cargarBancoBuilds({reiniciar:true});},
+ publicarBuild,
+ desconectarBuild(){bancoBuilds.desconectar();pintarBuildImportada();$("#build-importada summary")?.focus();},
  goMesa(){picking=null;go("mesa");},
  goRoutes(){picking=null;go("rutas");},
  cancelPick(){picking=null;go("mesa");},
@@ -180,7 +186,18 @@ document.addEventListener("click",e=>{
  if("skip" in d){e.preventDefault();$("#contenido").scrollIntoView({block:"start"});$("#contenido").focus({preventScroll:true});return;}
  if(guardaClick(d))mutacionUi(()=>procesarClick(el,d));else procesarClick(el,d);
 });
-document.addEventListener("input",e=>{if(e.target.id==="buscar")applyFilter("q",e.target.value);else if(currentView()==="rutas")routeSearch(e.target);});
+document.addEventListener("input",e=>{
+ if(e.target.id==="buscar")applyFilter("q",e.target.value);
+ else if(e.target.id==="codigo-build")leerBuildPegada(e.target);
+ else if(e.target.id==="buscar-build-publica"){listaPublica.consulta=e.target.value;pintarBancoBuilds();}
+ else if(e.target.id==="build-token"){e.target.removeAttribute("aria-invalid");$("#estado-publicacion").textContent="";}
+ else if(currentView()==="rutas")routeSearch(e.target);
+});
+document.addEventListener("submit",e=>{
+ if(e.target.id!=="conectar-build-form")return;
+ e.preventDefault();
+ conectarPublicador(e.target);
+});
 document.addEventListener("change",async e=>{
  const el=e.target;
  if(currentView()==="rutas"&&["route-branch","route-variant"].includes(el.id)){

@@ -5,6 +5,7 @@ solo escucha en loopback y se cierra cuando termina la prueba.
 """
 
 import argparse
+from base64 import urlsafe_b64encode
 from contextlib import contextmanager
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -14,6 +15,7 @@ from pathlib import Path
 import re
 from threading import Thread
 from time import time
+from urllib.parse import urlsplit
 
 from PIL import Image, ImageStat
 from playwright.sync_api import expect, sync_playwright
@@ -24,6 +26,8 @@ SECTIONS = {"Catálogo": "Catálogo", "Mi mesa": "Mi mesa", "Builds": "Builds",
             "Rutas": "Despegue y aterrizaje", "Parches": "Parches oficiales"}
 VIEWPORTS = {"escritorio": 1440, "reflujo": 720, "estrecho": 320}
 CARD_IDS = ("Clockwork Disc", "Freefall Simulator", "Hang Glider", "Paper Airplane")
+PAGES = "https://dujeklabs.github.io/banco-the-bazaar"
+GITHUB = "https://api.github.com"
 
 
 class LocalHandler(SimpleHTTPRequestHandler):
@@ -66,6 +70,8 @@ def isolated_context(browser, origin, width):
     def allow_local(route):
         if route.request.url.startswith(origin + "/"):
             route.continue_()
+        elif route.request.url.startswith(GITHUB + "/repos/DujekLabs/banco-the-bazaar/issues?"):
+            route.fulfill(json=[], headers={"access-control-allow-origin": "*"})
         else:
             errors.append("Petición ajena a la candidata: " + route.request.url)
             route.abort()
@@ -647,6 +653,95 @@ def concurrent_tabs(context, origin, captures):
     print("Dos pestañas: conflicto visible, recarga y conservación de ambas ediciones")
 
 
+def build_code():
+    banco = json.loads((ROOT / "banco/catalogo-es.json").read_text(encoding="utf-8-sig"))
+    carta = next(c for c in banco["cartas"] if c["nombre_en"] == "Freefall Simulator")
+    mesa = {
+        "name": "Stelle de prueba", "hero": "Stelle", "day": None, "level": None,
+        "capacity": 10, "stash": [], "skills": [], "sockets": {}, "notes": "",
+        "version": None, "board": [{
+            "id": carta["id"], "key": "prueba", "tier": carta["rareza_inicial"], "ench": "", "start": 1,
+        }],
+    }
+    dato = json.dumps({"mesa": mesa, "pendientes": [{"start": 0, "size": 1}]}).encode()
+    return "TB1." + urlsafe_b64encode(dato).decode().rstrip("=")
+
+
+def builds_compartidas(browser, captures):
+    with isolated_context(browser, PAGES, 800) as context:
+        publicaciones = []
+        token = "github_pat_" + "prueba" * 4
+        cabeceras = {"access-control-allow-origin": "*",
+                     "access-control-allow-headers": "authorization,content-type",
+                     "access-control-allow-methods": "GET,POST,OPTIONS"}
+
+        def simular_pages(route):
+            recurso = urlsplit(route.request.url).path.removeprefix("/banco-the-bazaar/")
+            route.fulfill(path=ROOT / (recurso or "index.html"))
+
+        def simular_github(route):
+            solicitud = route.request
+            ruta = urlsplit(solicitud.url).path
+            if solicitud.method == "OPTIONS":
+                route.fulfill(status=204, headers=cabeceras)
+                return
+            estado = 200
+            if ruta == "/user":
+                assert solicitud.headers["authorization"] == "Bearer " + token
+                datos = {"id": 243517237}
+            elif solicitud.method == "POST":
+                assert solicitud.headers["authorization"] == "Bearer " + token
+                datos = {**solicitud.post_data_json, "number": 123, "state": "open", "user": {"id": 243517237}}
+                publicaciones.append(datos)
+                estado = 201
+            elif ruta.endswith("/123"):
+                assert "authorization" not in solicitud.headers
+                datos = publicaciones[0]
+            else:
+                assert "authorization" not in solicitud.headers
+                datos = publicaciones
+            route.fulfill(status=estado, json=datos, headers=cabeceras)
+
+        context.route(PAGES + "/**", simular_pages)
+        context.route(GITHUB + "/**", simular_github)
+        pagina = context.new_page()
+        pagina.goto(PAGES + "/#builds")
+        campo = pagina.get_by_label("Pega el código de la build")
+        campo.fill("TB1.invalido")
+        expect(campo).to_have_attribute("aria-invalid", "true")
+        campo.fill(build_code())
+        expect(pagina.get_by_role("heading", name="Stelle de prueba")).to_be_visible()
+        expect(pagina.locator(".board-card.build-pendiente")).to_have_text("Sin identificar")
+        expect(pagina.locator(".board-card[data-pos='1']")).to_be_visible()
+        pagina.screenshot(path=captures / "build-importada.png", full_page=True)
+        pagina.set_viewport_size({"width": 320, "height": 720})
+        assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        pagina.locator(".board-card[data-pos='1']").scroll_into_view_if_needed()
+        pagina.screenshot(path=captures / "build-importada-movil.png", full_page=True)
+        pagina.get_by_text("Conectar GitHub para publicar").click()
+        pagina.get_by_label("Token de GitHub").fill(token)
+        pagina.get_by_role("button", name="Conectar", exact=True).click()
+        pagina.get_by_role("button", name="Publicar build", exact=True).click()
+        expect(pagina).to_have_url(re.compile(r"#builds/publica/123$"))
+        expect(pagina.get_by_role("button", name="Copiar enlace")).to_be_visible()
+        expect(pagina.get_by_role("heading", name="Stelle de prueba")).to_be_visible()
+        assert len(publicaciones) == 1
+        assert not pagina.evaluate("token => JSON.stringify(localStorage).includes(token)", token)
+        nueva = context.new_page()
+        nueva.goto(pagina.url)
+        expect(nueva.get_by_role("heading", name="Stelle de prueba")).to_be_visible()
+        nueva.get_by_role("button", name="Usar en mi mesa").click()
+        expect(nueva).to_have_url(re.compile(r"#mesa$"))
+        expect(nueva.locator(".board-card[data-pos='1']")).to_be_visible()
+        expect(nueva.locator(".build-pendiente")).to_have_count(0)
+        pagina.screenshot(path=captures / "build-publicada.png", full_page=True)
+        publicaciones[0]["state"] = "closed"
+        pagina.get_by_role("button", name="Todas las builds").click()
+        pagina.goto(PAGES + "/#builds/publica/123")
+        expect(pagina.get_by_role("status").filter(has_text="Esta build ya no está disponible")).to_be_visible()
+        print("Builds: código a mesa, cuenta autorizada, publicación, enlace y copia editable")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capturas", required=True, type=Path)
@@ -667,6 +762,7 @@ def main():
                 image_error_checks(page, origin, args.capturas)
             with isolated_context(browser, origin, VIEWPORTS["escritorio"]) as context:
                 concurrent_tabs(context, origin, args.capturas)
+            builds_compartidas(browser, args.capturas)
         finally:
             browser.close()
 

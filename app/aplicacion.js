@@ -39,6 +39,135 @@ function crearArchivo(){
 module.exports={crearArchivo};
 
 };
+modules['conceptos/banco-builds.cjs']=(module,exports,require)=>{
+"use strict";
+const {exito,fallo}=require("../comunes/base.cjs");
+
+const servidor="https://api.github.com";
+const repositorio="/repos/DujekLabs/banco-the-bazaar";
+const publicador={login:"Dujekunbrazo",id:243517237};
+const prefijoTitulo="[Build] ";
+const enlaceToken="https://github.com/settings/personal-access-tokens/new?name=Publicar+builds&target_name=DujekLabs&issues=write&expires_in=7";
+const porPagina=30;
+
+function crearBancoBuilds({pedir}){
+ let credencial=null;
+ let publicando=false;
+ let conexion=0;
+ const confirmadas=new Map();
+ const inciertas=new Set();
+ const numeroValido=n=>Number.isSafeInteger(n)&&n>0;
+ async function solicitud(ruta,{token,body}={}){
+  try{
+   const respuesta=await pedir(servidor+ruta,{
+    method:body?"POST":"GET",redirect:"error",credentials:"omit",referrerPolicy:"no-referrer",
+    headers:{
+     Accept:"application/vnd.github+json",
+     ...(token?{Authorization:`Bearer ${token}`}:{}),
+     ...(body?{"Content-Type":"application/json"}:{})
+    },
+    ...(body?{body:JSON.stringify(body)}:{cache:"no-cache"}),
+    signal:AbortSignal.timeout(12000)
+   });
+   if(!respuesta.ok){
+    const agotado=respuesta.status===429||respuesta.headers.get("x-ratelimit-remaining")==="0";
+    return fallo(respuesta.status,agotado?"GitHub ha limitado las consultas. Vuelve a intentarlo más tarde.":"GitHub no ha podido completar la solicitud.");
+   }
+   const mas=Boolean(respuesta.headers.get("link")?.includes('rel="next"'));
+   return exito({datos:await respuesta.json(),mas});
+  }catch{
+   return fallo("red","GitHub no está disponible en este momento.");
+  }
+ }
+ const conectado=()=>credencial!==null;
+ function desconectar(){conexion++;credencial=null;}
+ async function conectar(entrada){
+  desconectar();
+  const actual=conexion;
+  const token=entrada.trim();
+  if(!/^github_pat_[A-Za-z0-9_]{20,250}$/.test(token)){
+   return fallo("token_invalido","Usa un token de GitHub de acceso específico para este repositorio.");
+  }
+  const r=await solicitud("/user",{token});
+  if(actual!==conexion)return fallo("sesion_cambiada","La sesión de publicación ha cambiado.");
+  if(!r.ok&&r.codigo==="red")return r;
+  if(!r.ok||r.datos?.id!==publicador.id){
+   return fallo("cuenta_invalida","Conecta el token de la cuenta Dujekunbrazo.");
+  }
+  credencial=token;
+  return exito({});
+ }
+ function interpretar(entrada){
+  if(!entrada||entrada.pull_request||entrada.user?.id!==publicador.id||entrada.state!=="open"||
+   !numeroValido(entrada.number)||typeof entrada.title!=="string"||!entrada.title.startsWith(prefijoTitulo))return null;
+  if(typeof entrada.body!=="string"||!entrada.body.startsWith("TB1."))return null;
+  return {numero:entrada.number,codigo:entrada.body};
+ }
+ async function consultar(pagina=1){
+  if(!numeroValido(pagina))return fallo("pagina_invalida","La página no es válida.");
+  const r=await solicitud(`${repositorio}/issues?state=open&creator=${publicador.login}&per_page=${porPagina}&page=${pagina}`);
+  if(!r.ok)return r;
+  if(!Array.isArray(r.datos))return fallo("banco_invalido","El banco no se pudo leer.");
+  return exito({builds:r.datos.map(interpretar).filter(Boolean),mas:r.mas});
+ }
+ async function abrir(numero){
+  if(!numeroValido(numero))return fallo("enlace_invalido","El enlace de build no es válido.");
+  const r=await solicitud(`${repositorio}/issues/${numero}`);
+  if(!r.ok&&r.codigo!==404)return r;
+  const build=r.ok&&interpretar(r.datos);
+  return build?exito({build}):fallo("build_ausente","Esta build ya no está disponible en el banco.");
+ }
+ async function publicar(codigo){
+  const token=credencial;
+  if(!token)return fallo("sin_sesion","Conecta tu cuenta de GitHub para publicar.");
+  if(publicando)return fallo("en_curso","Ya se está publicando una build.");
+  publicando=true;
+  try{
+   const numero=confirmadas.get(codigo);
+   if(numero){
+    const anterior=await abrir(numero);
+    if(anterior.ok&&anterior.build.codigo===codigo)return anterior;
+    if(!anterior.ok&&anterior.codigo!=="build_ausente")return anterior;
+    confirmadas.delete(codigo);
+   }
+   if(inciertas.has(codigo)){
+    const recientes=await consultar();
+    if(!recientes.ok)return recientes;
+    const encontrada=recientes.builds.find(entrada=>entrada.codigo===codigo);
+    if(!encontrada)return fallo("sin_confirmacion","GitHub todavía no confirma el envío anterior. Comprueba el banco antes de volver a intentarlo en una sesión nueva.");
+    inciertas.delete(codigo);
+    confirmadas.set(codigo,encontrada.numero);
+    return exito({build:encontrada});
+   }
+   if(token!==credencial)return fallo("sesion_cambiada","La sesión de publicación ha cambiado.");
+   const r=await solicitud(`${repositorio}/issues`,{
+    token,
+    body:{title:prefijoTitulo+"Publicación",body:codigo}
+   });
+   if(!r.ok){
+    if(r.codigo===401&&token===credencial)desconectar();
+    if(r.codigo==="red"||r.codigo>=500){
+     inciertas.add(codigo);
+     return fallo("sin_confirmacion","GitHub no confirmó la publicación. Pulsa de nuevo para comprobar si se registró.");
+    }
+    if([401,403,404].includes(r.codigo))return fallo("sin_permiso","GitHub no permite publicar. Comprueba el acceso de escritura a Issues.");
+    return r;
+   }
+   const publicada=interpretar(r.datos);
+   if(!publicada||publicada.codigo!==codigo){
+    inciertas.add(codigo);
+    return fallo("sin_confirmacion","GitHub no confirmó la ficha. Comprueba el banco antes de repetir la publicación.");
+   }
+   confirmadas.set(codigo,publicada.numero);
+   return exito({build:publicada});
+  }finally{publicando=false;}
+ }
+ return Object.freeze({conectar,conectado,desconectar,consultar,abrir,publicar,enlaceToken});
+}
+
+module.exports={crearBancoBuilds};
+
+};
 modules['conceptos/banco.cjs']=(module,exports,require)=>{
 "use strict";
 const {congelar,exito,fallo}=require("../comunes/base.cjs");
@@ -288,6 +417,96 @@ const builds=congelar([
 ]);
 function uso({hero}){const usage=new Map();for(const build of builds){if(hero&&hero!=="Common"&&build.hero!==hero)continue;for(const id of new Set([...build.board,...build.skills].map(([id])=>id)))usage.set(id,(usage.get(id)||0)+1);}return usage;}
 module.exports={consultar:()=>builds,uso};
+
+};
+modules['conceptos/intercambio-build.cjs']=(module,exports,require)=>{
+"use strict";
+const {exito,fallo,porPosicion}=require("../comunes/base.cjs");
+
+const prefijo="TB1.";
+const maxCodigo=48_000;
+
+function codificarBytes(texto){
+ const bytes=new TextEncoder().encode(texto);
+ return btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+}
+
+function crearIntercambioBuild({referencia}){
+ function preparar({mesa,pendientes=[]}={}){
+  if(!mesa||typeof mesa!=="object"||mesa.version!=null&&
+   (typeof mesa.version!=="string"||mesa.version.length>160)){
+   return fallo("mesa_invalida","El código no contiene una mesa válida.");
+  }
+  const partida=mesa;
+  if(!Array.isArray(pendientes)||pendientes.length>partida.capacity){
+   return fallo("pendientes_invalidos","Revisa los huecos pendientes.");
+  }
+  const ocupados=new Set();
+  for(const pieza of partida.board){
+   for(let i=pieza.start;i<pieza.start+referencia(pieza.id).size;i++)ocupados.add(i);
+  }
+  const sinConfirmar=[];
+  for(const pendiente of pendientes){
+   const {start,size,id}=pendiente||{};
+   if(!Number.isInteger(start)||start<0||!Number.isInteger(size)||size<1||size>3||
+    start+size>partida.capacity||id!=null&&(typeof id!=="string"||referencia(id)?.size!==size)){
+    return fallo("pendientes_invalidos","Revisa los huecos pendientes.");
+   }
+   for(let i=start;i<start+size;i++){
+    if(ocupados.has(i))return fallo("huecos_solapados","Dos piezas ocupan el mismo hueco.");
+    ocupados.add(i);
+   }
+   sinConfirmar.push({start,size,...(id?{id}:{})});
+  }
+  const {name,hero,day,level,capacity,sockets,notes,version}=partida;
+  const pieza=(o,key)=>({key,id:o.id,tier:o.tier,ench:o.ench??""});
+  return exito({
+   mesa:{
+    name,hero,day,level,capacity,
+    board:porPosicion(partida.board).map((o,i)=>({...pieza(o,`m${i}`),start:o.start})),
+    stash:partida.stash.map((o,i)=>pieza(o,`b${i}`)),
+    skills:partida.skills.map((o,i)=>pieza(o,`h${i}`)),
+    sockets,notes,version
+   },
+   pendientes:porPosicion(sinConfirmar)
+  });
+ }
+ function codificar(entrada){
+  const r=preparar(entrada);
+  if(!r.ok)return r;
+  const contenido={mesa:r.mesa,...(r.pendientes.length?{pendientes:r.pendientes}:{})};
+  const texto=JSON.stringify(contenido);
+  if(new TextEncoder().encode(texto).length>Math.floor((maxCodigo-prefijo.length)*3/4)){
+   return fallo("codigo_largo","La build supera el tamaño admitido por el código.");
+  }
+  const codigo=prefijo+codificarBytes(texto);
+  return exito({...contenido,pendientes:r.pendientes,codigo});
+ }
+ function leer(entrada){
+  if(typeof entrada!=="string"||entrada.length>maxCodigo+64){
+   return fallo("codigo_largo","El código supera el tamaño admitido.");
+  }
+  const codigo=entrada.trim();
+  if(!codigo.startsWith(prefijo))return fallo("version_codigo","Pega un código de build que empiece por TB1.");
+  const datos=codigo.slice(prefijo.length);
+  if(codigo.length>maxCodigo||!/^[A-Za-z0-9_-]+$/.test(datos)){
+   return fallo("codigo_invalido","El código está incompleto o contiene caracteres inválidos.");
+  }
+  try{
+   const bytes=Uint8Array.from(atob(datos.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
+   const contenido=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+   if(!contenido||typeof contenido!=="object"||Array.isArray(contenido)){
+    return fallo("codigo_invalido","El código no contiene una build.");
+   }
+   return exito({mesa:contenido.mesa,pendientes:contenido.pendientes});
+  }catch{
+   return fallo("codigo_invalido","El código está incompleto o dañado.");
+  }
+ }
+ return Object.freeze({leer,codificar,maxCodigo});
+}
+
+module.exports={crearIntercambioBuild};
 
 };
 modules['conceptos/lectura.cjs']=(module,exports,require)=>{
@@ -906,6 +1125,56 @@ function autorizarBorrado({confirmado}){return confirmado===true?exito({confirma
 module.exports={exportar,exportarOriginales,autorizarRecuperacion,autorizarBorrado};
 
 };
+modules['sincronizaciones/compartir-build.cjs']=(module,exports,require)=>{
+"use strict";
+const {exito,fallo}=require("../comunes/base.cjs");
+const sinTraza=(_,ejecutar)=>ejecutar((_concepto,_accion,act)=>act());
+
+function crearCompartirBuild({intercambio,validar,banco,flujo=sinTraza}){
+ function codificarEntrada(entrada,paso){
+  const {mesa,pendientes}=entrada;
+  if(!mesa||mesa.version!=null&&(typeof mesa.version!=="string"||mesa.version.length>160)){
+   return fallo("mesa_invalida","El código no contiene una mesa válida.");
+  }
+  const r=paso("Partida","validar",()=>validar({partida:mesa}));
+  if(!r.ok)return r;
+  return paso("Intercambio de build","codificar",()=>intercambio.codificar({mesa:r.partida,pendientes}));
+ }
+ function leerCodigo(codigo,paso){
+  const entrada=paso("Intercambio de build","leer",()=>intercambio.leer(codigo));
+  return entrada.ok?codificarEntrada(entrada,paso):entrada;
+ }
+ function validarPublicacion(publicacion,paso){
+  const r=leerCodigo(publicacion.codigo,paso);
+  return r.ok?{...r,numero:publicacion.numero}:null;
+ }
+ const leer=codigo=>flujo("importar build",paso=>leerCodigo(codigo,paso));
+ const codificar=entrada=>flujo("copiar código de build",paso=>codificarEntrada(entrada,paso));
+ const consultar=pagina=>flujo("consultar banco de builds",async paso=>{
+  const r=await paso("Banco de builds","consultar",()=>banco.consultar(pagina));
+  return r.ok?exito({builds:r.builds.map(p=>validarPublicacion(p,paso)).filter(Boolean),mas:r.mas}):r;
+ });
+ const abrir=numero=>flujo("abrir build pública",async paso=>{
+  const r=await paso("Banco de builds","abrir",()=>banco.abrir(numero));
+  if(!r.ok)return r;
+  const build=validarPublicacion(r.build,paso);
+  return build?exito({build}):fallo("build_incompatible","Esta build pertenece a una versión del catálogo incompatible.");
+ });
+ const publicar=codigo=>flujo("publicar build",async paso=>{
+  const build=leerCodigo(codigo,paso);
+  if(!build.ok)return build;
+  if(!build.mesa.board.length&&!build.mesa.skills.length){
+   return fallo("build_vacia","La build necesita al menos una pieza identificada.");
+  }
+  const r=await paso("Banco de builds","publicar",()=>banco.publicar(build.codigo));
+  return r.ok?exito({build:{...build,numero:r.build.numero}}):r;
+ });
+ return Object.freeze({leer,codificar,consultar,abrir,publicar,maxCodigo:intercambio.maxCodigo});
+}
+
+module.exports={crearCompartirBuild};
+
+};
 modules['sincronizaciones/guardado.cjs']=(module,exports,require)=>{
 "use strict";
 const {exito,fallo,clonar}=require("../comunes/base.cjs");
@@ -980,6 +1249,7 @@ modules['sincronizaciones/sistema.cjs']=(module,exports,require)=>{
 "use strict";
 const {clonar,exito,fallo,uid,porPosicion}=require("../comunes/base.cjs");
 const {crearGuardado}=require("./guardado.cjs");
+const {crearCompartirBuild}=require("./compartir-build.cjs");
 // No hay suscripciones, ni registro de reglas, ni un motor: una reacción a un
 // resultado concreto, una consulta sin mutar y sus consecuencias explícitas.
 function reaccion({cuando,donde,entonces}){
@@ -987,13 +1257,13 @@ function reaccion({cuando,donde,entonces}){
  const contexto=donde(resultado);if(contexto?.ok===false)return contexto;
  return entonces(resultado,contexto);
 }
-function crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,ficha,storage}){
+function crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,ficha,storage,intercambio,bancoBuilds}){
  let traza=[];const guardado=crearGuardado({storage});
  function flujo(sincronizacion,fn){
   const id=uid();let pasoN=0;
   const paso=(concepto,accion,act)=>{
    let r;try{r=act();}catch{return registrar(fallo("error_interno","No se pudo completar la acción."));}
-   return registrar(r);
+   return r?.then?r.then(registrar,()=>registrar(fallo("error_interno","No se pudo completar la acción."))):registrar(r);
    function registrar(res){traza.push({flujo:id,paso:++pasoN,sincronizacion,concepto,accion,ok:res?.ok!==false,codigo:res?.codigo||null,...(res?.observaciones?.length?{observaciones:res.observaciones}:{})});if(traza.length>300)traza.shift();return res;}
   };
   return fn(paso);
@@ -1216,7 +1486,8 @@ function crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,fic
   const b=paso("Almacenamiento","borrar archivo",()=>guardado.borrar({clave:"builds"}));if(!b.ok){guardado.marcarBorradoParcial();return {...b,parcial:true,mensaje:"La mesa ya se ha borrado, pero no se pudo completar el borrado del archivo de builds. Recarga antes de continuar."};}
   paso("Archivo de builds","vaciar",()=>archivo.aplicar({archivo:[]}));paso("Consulta del catálogo","reiniciar filtros",()=>consulta.actualizar({reiniciar:true,cambios:{}}));traza=[];return exito({});
  });}
- return {consultar,inicializar,editar,seguir,fijarObjetivo,guardarBuild,cargar,contexto,resolverVariante,abrirFicha,cambiarFicha,cerrarFicha,actualizarConsulta,prepararSelector,consultarCatalogo,compararObjetivo,editarOferta,previsualizar,aceptar,exportarTodo,exportarOriginales,recuperar,borrarTodo,estadoGuardado:guardado.estado,comprobarGuardado:guardado.verificar,esClaveGuardada:guardado.esClave,traza:()=>clonar(traza)};
+ const compartirBuild=intercambio?crearCompartirBuild({intercambio,validar:partida.validar,banco:bancoBuilds,flujo}):null;
+ return {consultar,inicializar,editar,seguir,fijarObjetivo,guardarBuild,cargar,contexto,resolverVariante,abrirFicha,cambiarFicha,cerrarFicha,actualizarConsulta,prepararSelector,consultarCatalogo,compararObjetivo,editarOferta,previsualizar,aceptar,exportarTodo,exportarOriginales,recuperar,borrarTodo,estadoGuardado:guardado.estado,comprobarGuardado:guardado.verificar,esClaveGuardada:guardado.esClave,compartirBuild,traza:()=>clonar(traza)};
 
 }
 module.exports={crearSistema};
@@ -1244,6 +1515,8 @@ const {crearConsulta}=require("../conceptos/consulta.cjs");
 const {crearFicha}=require("../conceptos/ficha.cjs");
 const {crearObjetivo}=require("../conceptos/objetivo.cjs");
 const {crearArchivo}=require("../conceptos/archivo.cjs");
+const {crearIntercambioBuild}=require("../conceptos/intercambio-build.cjs");
+const {crearBancoBuilds}=require("../conceptos/banco-builds.cjs");
 const ganadoras=require("../conceptos/ganadoras.cjs");
 const tusDatos=require("../conceptos/tus-datos.cjs");
 const {crearSistema}=require("../sincronizaciones/sistema.cjs");
@@ -1254,11 +1527,14 @@ const data=banco.consultar(),cards=new Map(data.cartas.map(c=>[c.id,c])),byEngli
 const tierNames=banco.rarezas,referencias=banco.referencias(),heroesDisponibles=data.heroes;
 const validarVariante=banco.validarVariante;
 const partida=crearPartida({referencias,version:data.version,rarezas:tierNames,validarVariante,heroes:heroesDisponibles}),ruta=crearRuta({referencias,version:data.version,rarezas:tierNames,validarVariante}),objetivo=crearObjetivo({rarezas:tierNames,validarVariante}),archivo=crearArchivo(),ficha=crearFicha({validarVariante});
+const intercambio=crearIntercambioBuild({referencia:id=>cards.get(id)});
+const bancoBuilds=crearBancoBuilds({pedir:(...args)=>fetch(...args)});
 const consulta=crearConsulta({cartas:data.cartas,etiquetas:tagNames,nombreGrupo:groups});
 const lectura=crearLectura({fichas:data.cartas.map(({id,size,tags,tiers,ench})=>({id,size,tags,tiers,ench}))});
 // Acceder de forma perezosa: el navegador puede lanzar una excepción incluso al leer localStorage.
 const storage={getItem:key=>window.localStorage.getItem(key),setItem:(key,valor)=>window.localStorage.setItem(key,valor),removeItem:key=>window.localStorage.removeItem(key)};
-const sistema=crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,ficha,storage});
+const sistema=crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,ficha,storage,intercambio,bancoBuilds});
+const intercambioBuild=sistema.compartirBuild;
 const inicial=sistema.inicializar();
 let run=sistema.consultar(),saved=archivo.consultar(),routeOffers=ruta.consultarOfertas(),detail=ficha.consultar(),filters=consulta.consultar();
 function refrescarDatos(){run=sistema.consultar();saved=archivo.consultar();routeOffers=ruta.consultarOfertas();detail=ficha.consultar();filters=consulta.consultar();}
@@ -1527,7 +1803,7 @@ function readingPanel(p,editable){
 let selected=null, previewId=null, drag=null;
 const temperatures={"frío":"Enfriado",calor:"Calentado","?":"Sin confirmar"};
 function selectedPiece(p=run){return selected?p[selected.zone]?.find(o=>o.key===selected.key):null;}
-function boardHtml(p,editable){
+function boardHtml(p,editable,pendientes=[]){
  const states=temperatureMap(p);
  const slots=Array.from({length:p.capacity},(_,i)=>{
   const ocupado=p.board.some(o=>i>=o.start&&i<o.start+cards.get(o.id).size);
@@ -1540,7 +1816,8 @@ function boardHtml(p,editable){
  }).join("");
  const labels=Array.from({length:p.capacity},(_,i)=>`<span class="num">${i+1}</span>`).join("");
  const sockets=p.hero==="Jules"?`<div class="socket-row" style="--cap:${p.capacity}">${Array.from({length:p.capacity},(_,i)=>`<button class="socket s-${norm(p.sockets[i]||"vacio")}" data-socket="${i}" ${editable?"":"disabled"} aria-label="Temperatura del hueco ${i+1}: ${temperatures[p.sockets[i]]||"sin efecto"}" title="${i+1} · ${temperatures[p.sockets[i]]||"Sin efecto"}">${({"frío":"❄",calor:"♨","?":"?"})[p.sockets[i]]||"·"}</button>`).join("")}</div>`:"";
- return `<div class="board-scroll"><div class="board-frame" style="--cap:${p.capacity}"><div class="board-track">${slots}${objs}</div><div class="slot-labels">${labels}</div>${sockets}</div></div>`;
+ const inciertas=pendientes.map(({start,size,id})=>`<span class="board-card build-pendiente" style="grid-column:${start+1}/span ${size}">${id?esc(cards.get(id).es):"Sin identificar"}</span>`).join("");
+ return `<div class="board-scroll"><div class="board-frame" style="--cap:${p.capacity}"><div class="board-track">${slots}${objs}${inciertas}</div><div class="slot-labels">${labels}</div>${sockets}</div></div>`;
 }
 function pieceStrip(p,zone,editable,{arrastrar=editable}={}){
  if(!p[zone].length)return `<p class="quiet">${zone==="skills"?"Sin habilidades registradas.":"El baúl está vacío."}</p>`;
@@ -1597,12 +1874,25 @@ function previewObject(){
  const custom=saved.find(b=>b.key===previewId);return custom?{p:custom.run,def:null}:null;
 }
 let previewRun=null;
+function detalleBuild({p,def=null,pendientes=[],origen="guardada",acciones=""}){
+ const clase=def?"PARTIDA GANADORA":origen==="importada"?"BUILD IMPORTADA":origen==="publica"?"BUILD PUBLICADA":"BUILD GUARDADA";
+ const titulo=origen==="importada"?"h2":"h1";
+ return `<div class="page-head"><div><div class="eyebrow">${esc(p.hero)} · ${clase}</div><${titulo}>${esc(p.name)}</${titulo}><p>${def?`${def.wins} victorias · ${def.prestige} de prestigio · ${def.hp} de salud · `:""}Nivel ${p.level??"sin registrar"}${p.day?` · Día ${p.day}`:""}${p.version?` · Versión ${esc(p.version)}`:""}</p></div><div class="action-row"><button class="outline" data-act="copiarCodigoBuild">Copiar código</button><button class="outline" data-act="goalFromBuild">Fijar como objetivo</button><button class="primary" data-act="useBuild" aria-describedby="build-uso-ayuda">Usar en mi mesa ${icon("arrow")}</button></div></div>
+ <p id="build-uso-ayuda" class="quiet">Esto reemplaza tu mesa. Si contiene cambios, queda guardada en Builds.</p>
+ ${acciones}<div id="build-copia" role="status"></div><div class="panel"><div class="panel-head"><h2>Orden de la mesa</h2><span>${used(p)} / ${p.capacity} huecos identificados</span></div>${pendientes.length?`<p class="quiet">Pendientes de confirmar en los huecos ${pendientes.map(o=>o.size===1?o.start+1:`${o.start+1}–${o.start+o.size}`).join(", ")}. Estos huecos quedan libres al usar una copia editable.</p>`:""}${boardHtml(p,false,pendientes)}</div>
+ <div class="panel"><h2>Habilidades</h2>${pieceStrip(p,"skills",false)}</div>${p.stash.length?`<div class="panel"><h2>Baúl</h2>${pieceStrip(p,"stash",false)}</div>`:""}<div class="panel reading-panel">${readingPanel(p,false)}</div>${p.notes?`<div class="panel"><h2>Notas de la partida</h2><p class="notes">${esc(p.notes)}</p></div>`:""}`;
+}
 function buildsView(){
  const v=previewObject(),el=$("#builds");previewRun=v?.p||null;
- if(v){const {p,def}=v;el.innerHTML=`<button class="text-btn back" data-act="allBuilds">${icon("left")} Todas las builds</button><div class="page-head"><div><div class="eyebrow">${esc(p.hero)} · ${def?"PARTIDA GANADORA":"BUILD GUARDADA"}</div><h1>${esc(p.name)}</h1><p>${def?`${def.wins} victorias · ${def.prestige} de prestigio · ${def.hp} de salud · `:""}Nivel ${p.level??"sin registrar"}${p.day?` · Día ${p.day}`:""}</p></div><div class="action-row"><button class="outline" data-act="goalFromBuild">Fijar como objetivo</button><button class="primary" data-act="useBuild">Usar en mi mesa ${icon("arrow")}</button></div></div><div class="panel"><div class="panel-head"><h2>Orden de la mesa</h2><span>${used(p)} / ${p.capacity} huecos</span></div>${boardHtml(p,false)}</div><div class="panel"><h2>Habilidades</h2>${pieceStrip(p,"skills",false)}</div>${p.stash.length?`<div class="panel"><h2>Baúl</h2>${pieceStrip(p,"stash",false)}</div>`:""}<div class="panel reading-panel">${readingPanel(p,false)}</div>${p.notes?`<div class="panel"><h2>Notas de la partida</h2><p class="notes">${esc(p.notes)}</p></div>`:""}`;}
+ if(rutaBuildPublica()){mostrarBuildPublica(el);return;}
+ vistaPublica=null;
+ if(v){el.innerHTML=volverABuilds()+detalleBuild(v);}
  else{
  const tile=(id,p,c,meta)=>`<button class="build-tile" data-preview="${esc(id)}"><div>${c?art(c):icon("board")}</div><section><small>${esc(p.hero)}</small><h3>${esc(p.name)}</h3><p>${esc(meta)}</p></section><span class="tile-arrow">${icon("arrow")}</span></button>`;
- el.innerHTML=`<div class="page-head"><div><div class="eyebrow"><span class="rule"></span> CUADERNO DE PARTIDAS</div><h1>Builds</h1></div><button class="primary" data-act="goMesa">Abrir mi mesa ${icon("arrow")}</button></div><h2 class="list-title">Tus partidas ganadoras</h2><div class="build-grid">${originals.map(d=>tile(d.id,d,cards.get(d.cover),`${d.wins} victorias · ${d.prestige} de prestigio`)).join("")}</div><h2 class="list-title">Builds guardadas</h2>${saved.length?`<div class="build-grid">${saved.map(b=>tile(b.key,b.run,cards.get(b.run.board[0]?.id),`${used(b.run)} huecos ocupados · Nivel ${b.run.level??"sin registrar"}`)).join("")}</div>`:'<div class="empty"><h3>Aún no has guardado una build</h3><p>Usa «Guardar build» en Mi mesa para conservar una partida.</p></div>'}`;
+ el.innerHTML=`<div class="page-head"><h1>Builds</h1><button class="outline" data-act="goMesa">Abrir mi mesa ${icon("arrow")}</button></div>${formularioCodigoBuild()}<section class="panel build-bank" aria-labelledby="banco-build-titulo"><h2 id="banco-build-titulo">Banco de builds</h2><label for="buscar-build-publica">Buscar por build, héroe o carta</label><input id="buscar-build-publica" type="search"><p id="banco-build-estado" class="quiet" role="status"></p><div id="builds-publicadas"></div></section><h2 class="list-title">Tus partidas ganadoras</h2><div class="build-grid">${originals.map(d=>tile(d.id,d,cards.get(d.cover),`${d.wins} victorias · ${d.prestige} de prestigio`)).join("")}</div><h2 class="list-title">Builds guardadas</h2>${saved.length?`<div class="build-grid">${saved.map(b=>tile(b.key,b.run,cards.get(b.run.board[0]?.id),`${used(b.run)} huecos ocupados · Nivel ${b.run.level??"sin registrar"}`)).join("")}</div>`:'<div class="empty"><h3>Aún no has guardado una build</h3><p>Usa «Guardar build» en Mi mesa para conservar una partida.</p></div>'}`;
+ restaurarBuildImportada();
+ pintarBancoBuilds();
+ iniciarBancoBuilds();
  }
  paintArt(el);
 }
@@ -1654,6 +1944,232 @@ function goalPanel(p){
  <progress class="goal-progress" value="${complete}" max="${Math.max(wanted.length,1)}" aria-label="Piezas objetivo completas"></progress>
  <div class="goal-summary"><span>${complete} ${complete===1?"completa":"completas"}</span><span>${upgrade} por mejorar</span><span>${missing} por conseguir</span></div>
  ${groups.filter(([,items])=>items.length).map(([title,items])=>`<h3 class="goal-group-title">${title} <small>${items.filter(w=>w.exact).length}/${items.length}</small></h3><div class="goal-list">${items.map(goalEntry).join("")}</div>`).join("")}</div>`;
+}
+
+// composicion/builds-compartidas.js
+"use strict";
+const direccionBanco="https://dujeklabs.github.io/banco-the-bazaar/";
+const puedePublicarBuild=()=>[direccionBanco,direccionBanco+"index.html"].includes(location.origin+location.pathname);
+const buildsPublicas=new Map();
+const listaPublica={pagina:0,mas:true,cargando:false,error:"",consulta:""};
+let buildImportada=null, textoBuildImportada="", cargaPublica=null, vistaPublica=null, recienPublicada=null, envioBuild=false;
+
+const enlaceBuildPublica=numero=>`${direccionBanco}#builds/publica/${numero}`;
+const rutaBuildPublica=()=>location.hash.startsWith("#builds/publica/");
+const volverABuilds=()=>`<button class="text-btn back" data-act="allBuilds">${icon("left")} Todas las builds</button>`;
+
+function formularioCodigoBuild(){
+ return `<section class="panel build-import" aria-labelledby="importar-build-titulo">
+  <h2 id="importar-build-titulo">Importar build</h2>
+  <label for="codigo-build">Pega el código de la build</label>
+  <textarea id="codigo-build" rows="2" maxlength="${intercambioBuild.maxCodigo}" spellcheck="false" aria-describedby="codigo-build-estado"></textarea>
+  <p id="codigo-build-estado" class="quiet" role="status"></p>
+ </section><div id="build-importada"></div>`;
+}
+
+function controlesPublicar(){
+ if(!puedePublicarBuild()){
+  return `<p><a href="${direccionBanco}#builds">Abre la web publicada para publicar tu build</a>.</p>`;
+ }
+ if(bancoBuilds.conectado()){
+  return `<div class="action-row"><button class="primary" data-act="publicarBuild" ${envioBuild?"disabled":""}>${envioBuild?"Publicando…":"Publicar build"}</button><button class="text-btn" data-act="desconectarBuild" ${envioBuild?"disabled":""}>Desconectar GitHub</button></div><p class="quiet">La mesa y las notas se mostrarán en el banco público.</p><p id="estado-publicacion" role="status"></p>`;
+ }
+ return `<details class="build-publicar"><summary>Conectar GitHub para publicar</summary>
+  <p><a href="${bancoBuilds.enlaceToken}" target="_blank" rel="noopener noreferrer">Crea el token de publicación en GitHub</a> con la cuenta Dujekunbrazo. El enlace prepara siete días y el permiso Issues de escritura. En «Only select repositories», elige solo banco-the-bazaar. El token se usa hasta que cierres o recargues esta página.</p>
+  <form id="conectar-build-form" autocomplete="off">
+   <label for="build-token">Token de GitHub</label>
+   <div class="action-row"><input id="build-token" type="password" maxlength="261" autocomplete="off" aria-describedby="estado-publicacion" required><button class="outline" type="submit">Conectar</button></div>
+  </form>
+  <p id="estado-publicacion" role="status"></p>
+ </details>`;
+}
+
+function pintarBuildImportada(){
+ const panel=$("#build-importada");
+ if(!panel)return;
+ vistaPublica=null;
+ previewRun=buildImportada?.mesa||null;
+ panel.innerHTML=buildImportada?detalleBuild({
+  p:buildImportada.mesa,
+  pendientes:buildImportada.pendientes,
+  origen:"importada",
+  acciones:controlesPublicar()
+ }):"";
+ paintArt(panel);
+}
+
+function leerBuildPegada(entrada){
+ textoBuildImportada=entrada.value;
+ const r=textoBuildImportada.trim()?intercambioBuild.leer(textoBuildImportada):null;
+ buildImportada=r?.ok?r:null;
+ if(r&&!r.ok)entrada.setAttribute("aria-invalid","true");
+ else entrada.removeAttribute("aria-invalid");
+ $("#codigo-build-estado").textContent=r?.ok?"Build reconstruida.":r?.mensaje||"";
+ pintarBuildImportada();
+}
+
+function restaurarBuildImportada(){
+ const campo=$("#codigo-build");
+ campo.value=textoBuildImportada;
+ leerBuildPegada(campo);
+}
+
+function limpiarImportacionBuild(){
+ buildImportada=null;
+ textoBuildImportada="";
+ bancoBuilds.desconectar();
+}
+
+function pintarBancoBuilds(){
+ const contenedor=$("#builds-publicadas");
+ if(!contenedor)return;
+ const consulta=norm(listaPublica.consulta.trim());
+ const builds=[...buildsPublicas.values()].sort((a,b)=>b.numero-a.numero).filter(({mesa})=>{
+  const nombres=[...mesa.board,...mesa.skills].map(pieza=>cards.get(pieza.id).es);
+  return norm([mesa.name,mesa.hero,mesa.notes,...nombres].join(" ")).includes(consulta);
+ });
+ const mensaje=listaPublica.cargando?"Cargando builds…":listaPublica.error||
+  (builds.length?"":consulta?"Sin resultados entre las builds cargadas.":"Aún no hay builds publicadas.");
+ $("#banco-build-estado").textContent=mensaje;
+ contenedor.innerHTML=`
+ ${builds.length?`<ul class="build-publicaciones">${builds.map(({numero,mesa,pendientes})=>`<li><a href="#builds/publica/${numero}">${esc(mesa.name)}</a><span>${esc(mesa.hero)} · ${mesa.board.length} objetos${pendientes.length?` · ${pendientes.length} pendientes`:""}</span></li>`).join("")}</ul>`:""}
+ ${!listaPublica.cargando?`<div class="action-row">${listaPublica.mas?'<button class="outline" data-act="cargarBancoBuilds">Cargar más builds</button>':""}<button class="text-btn" data-act="actualizarBancoBuilds">Actualizar banco</button></div>`:""}`;
+}
+
+async function cargarBancoBuilds({reiniciar=false}={}){
+ if(listaPublica.cargando||!reiniciar&&!listaPublica.mas)return;
+ const pagina=reiniciar?1:listaPublica.pagina+1;
+ listaPublica.cargando=true;
+ listaPublica.error="";
+ pintarBancoBuilds();
+ const r=await intercambioBuild.consultar(pagina);
+ if(r.ok){
+  if(reiniciar)buildsPublicas.clear();
+  for(const build of r.builds)buildsPublicas.set(build.numero,build);
+  listaPublica.pagina=pagina;
+  listaPublica.mas=r.mas;
+ }else listaPublica.error=r.mensaje;
+ listaPublica.cargando=false;
+ pintarBancoBuilds();
+}
+
+function iniciarBancoBuilds(){
+ $("#buscar-build-publica").value=listaPublica.consulta;
+ cargarBancoBuilds({reiniciar:true});
+}
+
+function dibujarBuildPublica(el,build){
+ vistaPublica=build;
+ previewRun=build.mesa;
+ el.innerHTML=volverABuilds()+detalleBuild({
+  p:build.mesa,
+  pendientes:build.pendientes,
+  origen:"publica",
+  acciones:'<div class="action-row"><button class="outline" data-act="copiarEnlaceBuild">Copiar enlace</button></div>'
+ });
+ paintArt(el);
+}
+function mostrarBuildPublica(el){
+ vistaPublica=null;
+ previewRun=null;
+ const trozo=location.hash.slice("#builds/publica/".length);
+ const numero=/^[1-9][0-9]{0,15}$/.test(trozo)?Number(trozo):0;
+ const confirmada=recienPublicada;
+ recienPublicada=null;
+ if(confirmada?.numero===numero){
+  dibujarBuildPublica(el,confirmada);
+  const titulo=el.querySelector("h1");
+  titulo.tabIndex=-1;
+  titulo.focus({preventScroll:true});
+  return;
+ }
+ const url=location.hash;
+ el.innerHTML=volverABuilds()+'<p class="panel" id="build-publica-estado" role="status">Abriendo build…</p>';
+ if(cargaPublica?.url===url)return;
+ const carga={url};
+ cargaPublica=carga;
+ intercambioBuild.abrir(numero).then(r=>{
+  if(carga!==cargaPublica)return;
+  cargaPublica=null;
+  if(!r.ok&&r.codigo==="build_ausente")buildsPublicas.delete(numero);
+  if(location.hash!==url)return;
+  if(r.ok)dibujarBuildPublica(el,r.build);
+  else $("#build-publica-estado").textContent=r.mensaje;
+ });
+}
+
+async function conectarPublicador(formulario){
+ const token=formulario.querySelector("#build-token");
+ const boton=formulario.querySelector("button");
+ const valor=token.value;
+ token.value="";
+ boton.disabled=true;
+ $("#estado-publicacion").textContent="Comprobando la cuenta…";
+ const r=await bancoBuilds.conectar(valor);
+ if(!formulario.isConnected){
+  if(r.ok&&$("#build-importada"))pintarBuildImportada();
+  return;
+ }
+ if(r.ok){
+  pintarBuildImportada();
+  $("#estado-publicacion").textContent="GitHub conectado.";
+  $("#build-importada [data-act='publicarBuild']")?.focus();
+ }else{
+  if(["token_invalido","cuenta_invalida"].includes(r.codigo))token.setAttribute("aria-invalid","true");
+  $("#estado-publicacion").textContent=r.mensaje;
+  boton.disabled=false;
+  token.focus();
+ }
+}
+
+async function publicarBuild(){
+ if(!buildImportada||envioBuild||!puedePublicarBuild())return;
+ const build=buildImportada;
+ const control=$("#build-importada [data-act='publicarBuild']");
+ const estado=$("#estado-publicacion");
+ envioBuild=true;
+ control.disabled=true;
+ estado.textContent="Publicando en el banco…";
+ const r=await intercambioBuild.publicar(build.codigo);
+ envioBuild=false;
+ if(!control.isConnected&&$("#build-importada"))pintarBuildImportada();
+ if(r.ok){
+  buildsPublicas.set(r.build.numero,r.build);
+  if(control.isConnected&&build===buildImportada){
+   previewId=null;
+   recienPublicada=r.build;
+   go(`builds/publica/${r.build.numero}`);
+  }else notice("Build publicada. Ya está en el banco.");
+ }else if(control.isConnected){
+  if(!bancoBuilds.conectado()){
+   pintarBuildImportada();
+   $("#build-importada details").open=true;
+  }else control.disabled=false;
+  $("#estado-publicacion").textContent=r.mensaje;
+ }else notice(r.mensaje);
+}
+
+async function copiarDatoBuild(texto,etiqueta){
+ const zona=$("#build-copia");
+ try{
+  await navigator.clipboard.writeText(texto);
+  if(zona?.isConnected)zona.textContent=`${etiqueta} copiado.`;
+ }catch{
+  if(!zona?.isConnected)return;
+  zona.innerHTML=`<label for="build-copia-texto">${etiqueta}</label><textarea id="build-copia-texto" rows="2" readonly></textarea>`;
+  const campo=$("#build-copia-texto");
+  campo.value=texto;
+  campo.focus();
+  campo.select();
+ }
+}
+
+function copiarCodigoBuild(){
+ if(!previewRun)return;
+ const original=vistaPublica||(!previewId&&buildImportada);
+ const r=intercambioBuild.codificar({mesa:previewRun,pendientes:original?.pendientes});
+ if(r.ok)copiarDatoBuild(r.codigo,"Código de build");
+ else notice(r.mensaje);
 }
 
 // composicion/fichas.js
@@ -2136,7 +2652,7 @@ function recuperarDatos(){
 }
 function deleteAll(){
  if(!window.confirm("¿Borrar de este navegador la partida, el objetivo, la ruta y todas tus builds guardadas? Esta acción no se puede deshacer. Exporta tus datos antes si quieres conservarlos."))return;
- return mutacionUi(()=>{if(resultado(sistema.borrarTodo({confirmado:true}))){selected=null;picking=null;previewId=null;previewRun=null;cerrarDialogo();resetRouteUi();runEditor();notice("Datos locales borrados.");}});
+ return mutacionUi(()=>{if(resultado(sistema.borrarTodo({confirmado:true}))){selected=null;picking=null;previewId=null;previewRun=null;limpiarImportacionBuild();cerrarDialogo();resetRouteUi();runEditor();notice("Datos locales borrados.");}});
 }
 function mensajeErrorCampo(campo,r){
  if(["huecos_invalidos","temperatura_invalida"].includes(r.codigo)&&campo==="capacity")return r.mensaje;
@@ -2182,7 +2698,13 @@ const actions={
  },
  filterToggle(){mobileFilters=!mobileFilters;$("#filters").classList.toggle("opened",mobileFilters);$(".filter-toggle").setAttribute("aria-expanded",mobileFilters);},
  close:cerrarDialogo,
- allBuilds(){previewId=null;buildsView();},
+ allBuilds(){previewId=null;go("builds");},
+ copiarCodigoBuild,
+ copiarEnlaceBuild(){if(vistaPublica)copiarDatoBuild(enlaceBuildPublica(vistaPublica.numero),"Enlace");},
+ cargarBancoBuilds,
+ actualizarBancoBuilds(){cargarBancoBuilds({reiniciar:true});},
+ publicarBuild,
+ desconectarBuild(){bancoBuilds.desconectar();pintarBuildImportada();$("#build-importada summary")?.focus();},
  goMesa(){picking=null;go("mesa");},
  goRoutes(){picking=null;go("rutas");},
  cancelPick(){picking=null;go("mesa");},
@@ -2273,7 +2795,18 @@ document.addEventListener("click",e=>{
  if("skip" in d){e.preventDefault();$("#contenido").scrollIntoView({block:"start"});$("#contenido").focus({preventScroll:true});return;}
  if(guardaClick(d))mutacionUi(()=>procesarClick(el,d));else procesarClick(el,d);
 });
-document.addEventListener("input",e=>{if(e.target.id==="buscar")applyFilter("q",e.target.value);else if(currentView()==="rutas")routeSearch(e.target);});
+document.addEventListener("input",e=>{
+ if(e.target.id==="buscar")applyFilter("q",e.target.value);
+ else if(e.target.id==="codigo-build")leerBuildPegada(e.target);
+ else if(e.target.id==="buscar-build-publica"){listaPublica.consulta=e.target.value;pintarBancoBuilds();}
+ else if(e.target.id==="build-token"){e.target.removeAttribute("aria-invalid");$("#estado-publicacion").textContent="";}
+ else if(currentView()==="rutas")routeSearch(e.target);
+});
+document.addEventListener("submit",e=>{
+ if(e.target.id!=="conectar-build-form")return;
+ e.preventDefault();
+ conectarPublicador(e.target);
+});
 document.addEventListener("change",async e=>{
  const el=e.target;
  if(currentView()==="rutas"&&["route-branch","route-variant"].includes(el.id)){

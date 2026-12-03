@@ -8,6 +8,8 @@ const {crearConsulta}=require("../conceptos/consulta.cjs");
 const {crearFicha}=require("../conceptos/ficha.cjs");
 const {crearObjetivo}=require("../conceptos/objetivo.cjs");
 const {crearArchivo}=require("../conceptos/archivo.cjs");
+const {crearIntercambioBuild}=require("../conceptos/intercambio-build.cjs");
+const {crearBancoBuilds}=require("../conceptos/banco-builds.cjs");
 const ganadoras=require("../conceptos/ganadoras.cjs");
 const tusDatos=require("../conceptos/tus-datos.cjs");
 const {crearSistema}=require("../sincronizaciones/sistema.cjs");
@@ -18,11 +20,14 @@ const data=banco.consultar(),cards=new Map(data.cartas.map(c=>[c.id,c])),byEngli
 const tierNames=banco.rarezas,referencias=banco.referencias(),heroesDisponibles=data.heroes;
 const validarVariante=banco.validarVariante;
 const partida=crearPartida({referencias,version:data.version,rarezas:tierNames,validarVariante,heroes:heroesDisponibles}),ruta=crearRuta({referencias,version:data.version,rarezas:tierNames,validarVariante}),objetivo=crearObjetivo({rarezas:tierNames,validarVariante}),archivo=crearArchivo(),ficha=crearFicha({validarVariante});
+const intercambio=crearIntercambioBuild({referencia:id=>cards.get(id)});
+const bancoBuilds=crearBancoBuilds({pedir:(...args)=>fetch(...args)});
 const consulta=crearConsulta({cartas:data.cartas,etiquetas:tagNames,nombreGrupo:groups});
 const lectura=crearLectura({fichas:data.cartas.map(({id,size,tags,tiers,ench})=>({id,size,tags,tiers,ench}))});
 // Acceder de forma perezosa: el navegador puede lanzar una excepción incluso al leer localStorage.
 const storage={getItem:key=>window.localStorage.getItem(key),setItem:(key,valor)=>window.localStorage.setItem(key,valor),removeItem:key=>window.localStorage.removeItem(key)};
-const sistema=crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,ficha,storage});
+const sistema=crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,ficha,storage,intercambio,bancoBuilds});
+const intercambioBuild=sistema.compartirBuild;
 const inicial=sistema.inicializar();
 let run=sistema.consultar(),saved=archivo.consultar(),routeOffers=ruta.consultarOfertas(),detail=ficha.consultar(),filters=consulta.consultar();
 function refrescarDatos(){run=sistema.consultar();saved=archivo.consultar();routeOffers=ruta.consultarOfertas();detail=ficha.consultar();filters=consulta.consultar();}

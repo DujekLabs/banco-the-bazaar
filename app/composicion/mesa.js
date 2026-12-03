@@ -2,7 +2,7 @@
 let selected=null, previewId=null, drag=null;
 const temperatures={"frío":"Enfriado",calor:"Calentado","?":"Sin confirmar"};
 function selectedPiece(p=run){return selected?p[selected.zone]?.find(o=>o.key===selected.key):null;}
-function boardHtml(p,editable){
+function boardHtml(p,editable,pendientes=[]){
  const states=temperatureMap(p);
  const slots=Array.from({length:p.capacity},(_,i)=>{
   const ocupado=p.board.some(o=>i>=o.start&&i<o.start+cards.get(o.id).size);
@@ -15,7 +15,8 @@ function boardHtml(p,editable){
  }).join("");
  const labels=Array.from({length:p.capacity},(_,i)=>`<span class="num">${i+1}</span>`).join("");
  const sockets=p.hero==="Jules"?`<div class="socket-row" style="--cap:${p.capacity}">${Array.from({length:p.capacity},(_,i)=>`<button class="socket s-${norm(p.sockets[i]||"vacio")}" data-socket="${i}" ${editable?"":"disabled"} aria-label="Temperatura del hueco ${i+1}: ${temperatures[p.sockets[i]]||"sin efecto"}" title="${i+1} · ${temperatures[p.sockets[i]]||"Sin efecto"}">${({"frío":"❄",calor:"♨","?":"?"})[p.sockets[i]]||"·"}</button>`).join("")}</div>`:"";
- return `<div class="board-scroll"><div class="board-frame" style="--cap:${p.capacity}"><div class="board-track">${slots}${objs}</div><div class="slot-labels">${labels}</div>${sockets}</div></div>`;
+ const inciertas=pendientes.map(({start,size,id})=>`<span class="board-card build-pendiente" style="grid-column:${start+1}/span ${size}">${id?esc(cards.get(id).es):"Sin identificar"}</span>`).join("");
+ return `<div class="board-scroll"><div class="board-frame" style="--cap:${p.capacity}"><div class="board-track">${slots}${objs}${inciertas}</div><div class="slot-labels">${labels}</div>${sockets}</div></div>`;
 }
 function pieceStrip(p,zone,editable,{arrastrar=editable}={}){
  if(!p[zone].length)return `<p class="quiet">${zone==="skills"?"Sin habilidades registradas.":"El baúl está vacío."}</p>`;
@@ -72,12 +73,25 @@ function previewObject(){
  const custom=saved.find(b=>b.key===previewId);return custom?{p:custom.run,def:null}:null;
 }
 let previewRun=null;
+function detalleBuild({p,def=null,pendientes=[],origen="guardada",acciones=""}){
+ const clase=def?"PARTIDA GANADORA":origen==="importada"?"BUILD IMPORTADA":origen==="publica"?"BUILD PUBLICADA":"BUILD GUARDADA";
+ const titulo=origen==="importada"?"h2":"h1";
+ return `<div class="page-head"><div><div class="eyebrow">${esc(p.hero)} · ${clase}</div><${titulo}>${esc(p.name)}</${titulo}><p>${def?`${def.wins} victorias · ${def.prestige} de prestigio · ${def.hp} de salud · `:""}Nivel ${p.level??"sin registrar"}${p.day?` · Día ${p.day}`:""}${p.version?` · Versión ${esc(p.version)}`:""}</p></div><div class="action-row"><button class="outline" data-act="copiarCodigoBuild">Copiar código</button><button class="outline" data-act="goalFromBuild">Fijar como objetivo</button><button class="primary" data-act="useBuild" aria-describedby="build-uso-ayuda">Usar en mi mesa ${icon("arrow")}</button></div></div>
+ <p id="build-uso-ayuda" class="quiet">Esto reemplaza tu mesa. Si contiene cambios, queda guardada en Builds.</p>
+ ${acciones}<div id="build-copia" role="status"></div><div class="panel"><div class="panel-head"><h2>Orden de la mesa</h2><span>${used(p)} / ${p.capacity} huecos identificados</span></div>${pendientes.length?`<p class="quiet">Pendientes de confirmar en los huecos ${pendientes.map(o=>o.size===1?o.start+1:`${o.start+1}–${o.start+o.size}`).join(", ")}. Estos huecos quedan libres al usar una copia editable.</p>`:""}${boardHtml(p,false,pendientes)}</div>
+ <div class="panel"><h2>Habilidades</h2>${pieceStrip(p,"skills",false)}</div>${p.stash.length?`<div class="panel"><h2>Baúl</h2>${pieceStrip(p,"stash",false)}</div>`:""}<div class="panel reading-panel">${readingPanel(p,false)}</div>${p.notes?`<div class="panel"><h2>Notas de la partida</h2><p class="notes">${esc(p.notes)}</p></div>`:""}`;
+}
 function buildsView(){
  const v=previewObject(),el=$("#builds");previewRun=v?.p||null;
- if(v){const {p,def}=v;el.innerHTML=`<button class="text-btn back" data-act="allBuilds">${icon("left")} Todas las builds</button><div class="page-head"><div><div class="eyebrow">${esc(p.hero)} · ${def?"PARTIDA GANADORA":"BUILD GUARDADA"}</div><h1>${esc(p.name)}</h1><p>${def?`${def.wins} victorias · ${def.prestige} de prestigio · ${def.hp} de salud · `:""}Nivel ${p.level??"sin registrar"}${p.day?` · Día ${p.day}`:""}</p></div><div class="action-row"><button class="outline" data-act="goalFromBuild">Fijar como objetivo</button><button class="primary" data-act="useBuild">Usar en mi mesa ${icon("arrow")}</button></div></div><div class="panel"><div class="panel-head"><h2>Orden de la mesa</h2><span>${used(p)} / ${p.capacity} huecos</span></div>${boardHtml(p,false)}</div><div class="panel"><h2>Habilidades</h2>${pieceStrip(p,"skills",false)}</div>${p.stash.length?`<div class="panel"><h2>Baúl</h2>${pieceStrip(p,"stash",false)}</div>`:""}<div class="panel reading-panel">${readingPanel(p,false)}</div>${p.notes?`<div class="panel"><h2>Notas de la partida</h2><p class="notes">${esc(p.notes)}</p></div>`:""}`;}
+ if(rutaBuildPublica()){mostrarBuildPublica(el);return;}
+ vistaPublica=null;
+ if(v){el.innerHTML=volverABuilds()+detalleBuild(v);}
  else{
  const tile=(id,p,c,meta)=>`<button class="build-tile" data-preview="${esc(id)}"><div>${c?art(c):icon("board")}</div><section><small>${esc(p.hero)}</small><h3>${esc(p.name)}</h3><p>${esc(meta)}</p></section><span class="tile-arrow">${icon("arrow")}</span></button>`;
- el.innerHTML=`<div class="page-head"><div><div class="eyebrow"><span class="rule"></span> CUADERNO DE PARTIDAS</div><h1>Builds</h1></div><button class="primary" data-act="goMesa">Abrir mi mesa ${icon("arrow")}</button></div><h2 class="list-title">Tus partidas ganadoras</h2><div class="build-grid">${originals.map(d=>tile(d.id,d,cards.get(d.cover),`${d.wins} victorias · ${d.prestige} de prestigio`)).join("")}</div><h2 class="list-title">Builds guardadas</h2>${saved.length?`<div class="build-grid">${saved.map(b=>tile(b.key,b.run,cards.get(b.run.board[0]?.id),`${used(b.run)} huecos ocupados · Nivel ${b.run.level??"sin registrar"}`)).join("")}</div>`:'<div class="empty"><h3>Aún no has guardado una build</h3><p>Usa «Guardar build» en Mi mesa para conservar una partida.</p></div>'}`;
+ el.innerHTML=`<div class="page-head"><h1>Builds</h1><button class="outline" data-act="goMesa">Abrir mi mesa ${icon("arrow")}</button></div>${formularioCodigoBuild()}<section class="panel build-bank" aria-labelledby="banco-build-titulo"><h2 id="banco-build-titulo">Banco de builds</h2><label for="buscar-build-publica">Buscar por build, héroe o carta</label><input id="buscar-build-publica" type="search"><p id="banco-build-estado" class="quiet" role="status"></p><div id="builds-publicadas"></div></section><h2 class="list-title">Tus partidas ganadoras</h2><div class="build-grid">${originals.map(d=>tile(d.id,d,cards.get(d.cover),`${d.wins} victorias · ${d.prestige} de prestigio`)).join("")}</div><h2 class="list-title">Builds guardadas</h2>${saved.length?`<div class="build-grid">${saved.map(b=>tile(b.key,b.run,cards.get(b.run.board[0]?.id),`${used(b.run)} huecos ocupados · Nivel ${b.run.level??"sin registrar"}`)).join("")}</div>`:'<div class="empty"><h3>Aún no has guardado una build</h3><p>Usa «Guardar build» en Mi mesa para conservar una partida.</p></div>'}`;
+ restaurarBuildImportada();
+ pintarBancoBuilds();
+ iniciarBancoBuilds();
  }
  paintArt(el);
 }
