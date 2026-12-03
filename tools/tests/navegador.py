@@ -671,11 +671,18 @@ def mak_checks(page, origin, captures):
     page.goto(origin + "/index.html", wait_until="load")
     page.get_by_role("button", name=re.compile("^Cartas y habilidades")).click()
     page.get_by_role("radio", name="Mak", exact=True).check()
+    banco = json.loads((ROOT / "banco/catalogo-mak-es.json").read_text(encoding="utf-8"))["cartas"]
+    por_nombre = {carta["nombre_en"]: carta for carta in banco}
+    for nombre in ("Aludel", "Potion Distillery", "Hemlock"):
+        ficha = por_nombre[nombre]
+        card = search_card(page, nombre, ficha["nombre"])
+        expect(card.get_by_text("Arte pendiente", exact=True)).to_have_count(0)
+        check_texture_pixels(card, ROOT / "banco" / ficha["imagen"], captures / f"mak-arte-{ficha['huecos']}x.png")
     card = search_card(page, "Hemlock", "Cicuta")
-    expect(card.get_by_text("Arte pendiente", exact=True)).to_be_visible()
     dialog = open_card(page, card)
     expect(dialog.get_by_role("heading", name="Cicuta")).to_be_visible()
     expect(dialog.get_by_role("img", name="Mak", exact=True)).to_have_text("M")
+    assert dialog.locator(".native-art img").evaluate("async img => {await img.decode(); return img.naturalWidth > 0;}")
     check_overflow(page)
     page.screenshot(path=captures / "mak-ficha.png", animations="disabled")
     page.keyboard.press("Escape")

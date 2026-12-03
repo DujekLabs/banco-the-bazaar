@@ -287,6 +287,7 @@ if __name__ == "__main__":
             for campo in ("imagen", "arte_pendiente", "fuente_arte"):
                 if campo in anterior:
                     carta[campo] = anterior[campo]
-    coleccion["fuente"] = "Cliente local de The Bazaar (GameData.db y translations/es-ES.bytes); arte no incluido."
+                else:
+                    carta.pop(campo, None)
     coleccion["cartas"] = sorted(nuevas, key=lambda c: (c["nombre"].casefold(), c["id"]))
     escribir(destino, json.dumps(coleccion, ensure_ascii=False, separators=(",", ":")) + "\n")
