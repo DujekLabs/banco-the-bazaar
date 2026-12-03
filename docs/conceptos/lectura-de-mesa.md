@@ -12,7 +12,7 @@ Interpretar (disposición, héroe, temperaturas) → vecinos, estados efectivos 
 
 Ordenar (objetos de mesa, rarezas) → grupos por tiempo base de activación, y piezas sin tiempo base por separado. Solo se incluye el tiempo cuando hay efecto activo y un enfriamiento numérico en el banco. Los empates se conservan como grupo, no como una predicción de prioridad.
 
-Consultar grafo (disposición) → un nodo por instancia de mesa y habilidad, incluidas las que no tienen conexiones reconocidas, y una arista por cada par origen/destino de cada relación dirigida. Las relaciones con varios destinos conservan su texto y agrupación. La vista permite seleccionar una instancia y consultar qué recibe, a qué afecta y sus efectos propios. Cada conexión indica la pieza, su posición cuando corresponde, el efecto y si es condicional. La ficha se abre con su variante real. El detalle de todas las relaciones sigue disponible en un desplegable. La consulta se recalcula al mover, mejorar, adquirir o retirar una pieza.
+Consultar grafo (disposición) → un nodo por instancia de mesa y habilidad, incluidas las que no tienen conexiones reconocidas, y una arista por cada par origen/destino de cada relación dirigida. Las relaciones con varios destinos conservan su texto y agrupación. La vista permite seleccionar una instancia y consultar qué recibe, a qué afecta y sus efectos propios. Cada conexión indica la pieza, su posición cuando corresponde, el efecto y si es condicional. La ficha se abre con su variante real. El detalle muestra las relaciones reconocidas y su efecto. La consulta se recalcula al mover, mejorar, adquirir o retirar una pieza.
 
 ## Prueba de comportamiento
 
@@ -26,8 +26,20 @@ La interpretación es una proyección según CAT-S12. El signo de interrogación
 
 ## Casos y límites actuales
 
-Solo se describen relaciones cuyo texto y disposición permiten identificar. El grafo es completo respecto a las instancias presentes y las relaciones reconocidas por las reglas, no una simulación de todas las mecánicas. Otras sinergias y condiciones pueden existir; no se inventan aristas. Las fichas conservan todos los efectos originales, incluso los no interpretados. Si un encantamiento añade un texto reconocido (por ejemplo, quemadura o «Envenena igual a la Quemadura de este ítem»), se considera una fuente posible o una relación propia; no se inventa un tipo activo/pasivo ni un tiempo si el banco no lo declara. El orden base no simula prisa, carga, ralentización, habilidades, activaciones por eventos, cambios durante el combate ni al rival. No predice daño, victorias ni el orden real. Las piezas sin tiempo base se distinguen de las habilidades.
+Solo se describen relaciones cuyo texto y disposición permiten identificar. El grafo es completo respecto a las instancias presentes y las relaciones reconocidas por las reglas, no una simulación de todas las mecánicas. Otras sinergias y condiciones pueden existir; no se inventan aristas. Las fichas conservan todos los efectos originales, incluso los no interpretados. Si un encantamiento añade un texto reconocido (por ejemplo, quemadura o «Envenena igual a la Quemadura de este ítem»), se considera una fuente posible o una relación propia; no se inventa un tipo activo/pasivo ni un tiempo si el banco no lo declara. El orden base no simula prisa, carga, ralentización, habilidades, activaciones por eventos, cambios durante el combate ni al rival. El orden base tampoco predice victorias ni el orden real. Las piezas sin tiempo base se distinguen de las habilidades.
 
 ## Sincronizaciones
 
 - [Leer disposicion](../sincronizaciones/leer-disposicion.md)
+
+## Estimar y comparar
+
+Estimar (disposición, duración) → daño directo bruto, cargas aplicadas de Veneno y Quemadura y contribución por objeto. La duración inicial es de 15 segundos. Se cuenta el tiempo base de cada variante, las activaciones dentro de la ventana, la munición inicial reconocida y el multilanzamiento de cada ciclo, incluido el bono directo de Reluciente. Las condiciones de adyacencia y mejoras estáticas reconocidas se aplican antes del cálculo. La estimación distingue entre cargas aplicadas y daño efectivo: el rival, los críticos, los encantamientos y efectos por eventos pendientes de modelar, los cambios de enfriamiento, la pérdida de Salud Máxima y la evolución del Veneno y la Quemadura quedan fuera de esta estimación.
+
+Una relación posicional solo está vigente si se cumple su condición en la disposición. Las reacciones a usar una carta se muestran como condicionales. La estimación identifica su alcance en un aviso general. Las fichas conservan los efectos completos.
+
+En Mi mesa se puede probar un movimiento preparando la misma operación que se usaría para guardarlo. La comparación solo dura hasta confirmar, cancelar o cambiar de selección. Indica los huecos resultantes, las relaciones ganadas y perdidas y la variación de las cifras para el mismo intervalo. La conexión de cada pieza indica la dirección, los huecos y el efecto que la origina.
+
+## Prueba de Mak
+
+Aludel recibe +1 Multilanzamiento por una Poción adyacente y pierde esa bonificación al separarse. Bastón Espada aplica su Veneno condicional si toca a Esmeralda. Esmeralda aumenta el Veneno de los objetos que ya pueden aplicarlo, Llama Final potencia el objeto de Quemadura situado más a la derecha y una Poción mejora la Quemadura y Regeneración de Globo de Exhibición. La estimación suma la Quemadura provocada por usos en ciclos anteriores al del Globo. Los empates se mantienen como simultáneos. La nota oficial del [Hotfix 13.1](https://store.steampowered.com/news/posts/?enddate=1775169465&feed=steam_community_announcements) identifica los dos atributos que omite el texto del cliente. La comparación de posiciones usa esas reglas aunque las piezas tengan rarezas distintas.

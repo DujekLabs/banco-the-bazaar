@@ -58,6 +58,11 @@ def datos_web(fuente=None):
             for indice, efecto in zip(nivel["indices_textos"], nivel["efectos"], strict=True):
                 lineas.append([referencias[indice]["tipo"], efecto["texto"]])
             rarezas[nombre] = {"efectos": lineas, "segundos": nivel.get("enfriamiento_s")}
+            atributos = nivel.get("atributos_base", {})
+            for origen, destino, minimo in (("AmmoMax", "municion", 0), ("Multicast", "multilanzamiento", 1)):
+                valor = atributos.get(origen)
+                if type(valor) is int and valor > minimo:
+                    rarezas[nombre][destino] = valor
             if "historica" in nivel:
                 rarezas[nombre]["historica"] = nivel["historica"]
         encantamientos = {

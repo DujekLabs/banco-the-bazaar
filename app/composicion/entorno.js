@@ -42,6 +42,8 @@ const emptyRun=()=>partida.nueva(),piece=(c,tier=c.base,ench="")=>partida.pieza(
 const orderedBoard=p=>porPosicion(p.board);
 function contextoLectura(p){return {board:p.board.map(({key,id,start,tier,ench})=>({key,id,start,tier,ench})),skills:p.skills.map(({key,id,tier,ench})=>({key,id,tier,ench})),hero:p.hero,sockets:{...p.sockets}};}
 const graphData=p=>lectura.grafo(contextoLectura(p));
+const estimateCombat=(p,seconds)=>lectura.estimate(contextoLectura(p),seconds);
+const combatDurations=lectura.duraciones,defaultCombatDuration=lectura.duracionInicial;
 const temperatureMap=p=>lectura.temperatureMap(contextoLectura(p)),boardRelations=p=>lectura.boardRelations(contextoLectura(p)),activationGroups=p=>lectura.activationGroups(contextoLectura(p));
 const originals=ganadoras.consultar(),featuredUsage=hero=>ganadoras.uso({hero});
 function compareGoal(p){return sistema.compararObjetivo({mesa:p}).coincidencias;}
