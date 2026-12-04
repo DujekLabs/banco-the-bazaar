@@ -83,7 +83,7 @@ function flightAction(p,o,text){
  return null;
 }
 function flightTrigger(text){
- const line=norm(text),m=line.match(/^cuando (esto|tus items|uno de tus items|una de tus armas) (empieza(?:n)? a volar|comienza(?:n)? a volar|empieza(?:n)? o deja(?:n)? de volar|comienza(?:n)? o deja(?:n)? de volar|deja(?:n)? de volar),/);
+ const line=norm(text),m=line.match(/^cuando (esto|tus items|uno de tus items|una de tus armas) (empieza(?:n)? a volar|comienza(?:n)? a volar|empieza(?:n)? o deja(?:n)? de volar|comienza(?:n)? o deja(?:n)? de volar|deja(?:n)? de volar)(?:,| →)/);
  if(!m)return null;
  return {self:m[1]==="esto",weapon:m[1]==="una de tus armas",starts:!m[2].startsWith("deja"),stops:m[2].includes("deja")};
 }
@@ -113,6 +113,56 @@ function accionesDeCarta(o){
    return efecto?.amount>0?[{...efecto,requiere:condicion?.[1],texto:parte}]:[];
   });
  });
+}
+function encantoCritico(piece){return cards.get(piece.id).criticoEncantos?.[piece.ench];}
+function puedeCriticar(piece){
+ const datos=tier(piece);
+ return datos.segundos>0&&Boolean(datos.accion_critica||encantoCritico(piece)?.accion_critica);
+}
+function aplicarCritico(p,board,tags,add){
+ let temperaturas;
+ function pasaFiltro(piece,filtro){
+  if(filtro.tipo==="critico")return puedeCriticar(piece);
+  if(filtro.tipo==="temperatura"){
+   temperaturas??=temperatureMap(p);
+   return temperaturas.get(piece.key)?.has(filtro.valor)===filtro.presente;
+  }
+  if(filtro.tipo!=="etiquetas")return false;
+  const propias=cards.get(piece.id).tags;
+  const coincide=tag=>propias.includes(tag)||tags.get(piece.key)?.has(tag);
+  if(filtro.operador==="All")return filtro.valores.every(coincide);
+  if(filtro.operador==="None")return !filtro.valores.some(coincide);
+  return filtro.valores.some(coincide);
+ }
+ function candidatos(source,destino){
+  let grupo;
+  if(destino.zona==="tablero")grupo=board.filter(o=>!destino.excluir||o.key!==source.key);
+  else if(destino.zona==="propio")grupo=Number.isInteger(source.start)?[source]:[];
+  else if(Number.isInteger(source.start)){
+   grupo=neighbours(p,source);
+   if(destino.zona==="izquierda")grupo=grupo.filter(o=>o.start<source.start);
+   if(destino.zona==="derecha")grupo=grupo.filter(o=>o.start>source.start);
+  }else grupo=[];
+  const coincidencias=grupo.filter(o=>destino.filtros.every(filtro=>pasaFiltro(o,filtro)));
+  if(destino.extremo)return destino.extremo==="primero"?coincidencias.slice(0,1):coincidencias.slice(-1);
+  return coincidencias;
+ }
+ for(const source of [...board,...p.skills]){
+  const base=tier(source),c=cards.get(source.id),encanto=encantoCritico(source);
+  const origenes=[
+   {reglas:base.reglas_critico||[],textos:base.efectos.map(([,text])=>text)},
+   {reglas:encanto?.reglas_critico?.[source.tier]||[],textos:c.ench?.[source.ench]?.[source.tier]||[]}
+  ];
+  for(const {reglas,textos} of origenes)for(const regla of reglas){
+   const contados=regla.por?candidatos(source,regla.por):[];
+   const amount=regla.valor*(regla.por?contados.length:1);
+   const to=candidatos(source,regla.destino).filter(puedeCriticar);
+   const text=textos[regla.linea]||"Modifica el crítico de los objetos elegibles.";
+   if(!amount||!to.length)continue;
+   add([source],to,"bonus","critico",amount,text,`${amount>0?"+":""}${amount} p. p. de crítico`);
+   add(contados,[source],"condition","critico",0,text,"Cuenta para el crítico");
+  }
+ }
 }
 function contribucionesPosicionales(p){
  const board=orderedBoard(p),positional=tagsPosicionales(p,board);
@@ -166,6 +216,7 @@ function contribucionesPosicionales(p){
    }
   }
  }
+ aplicarCritico(p,board,positional.tags,add);
  return {effects,relations,positional};
 }
 function lanzamiento(piece,{effects,relations}){
@@ -185,7 +236,8 @@ function lanzamiento(piece,{effects,relations}){
    amounts[stat]=(amounts[stat]||0)+amounts[derived[2]]+bonus("bonus",stat);
   }
  }
- return {amounts,multi,ammo:base.municion?base.municion+bonus("bonus","municion"):null};
+ const critico=puedeCriticar(piece)?Math.max(0,(base.criticoBase||0)+bonus("bonus","critico")):0;
+ return {amounts,multi,critico,ammo:base.municion?base.municion+bonus("bonus","municion"):null};
 }
 function estimate(p,seconds=duracionInicial){
  if(!duraciones.includes(seconds))throw new RangeError("Duración de simulación no admitida.");
@@ -243,10 +295,11 @@ function possibleUsers(p,listener,description,states,flyers,tags){
 }
 function analizarRelaciones(p,posicion=contribucionesPosicionales(p)){
  const indicadores=new Map();
- function registrarTiempo(piece,stat,seconds,conditional=false){
+ function registrarIndicador(piece,stat,value,conditional=false){
   if(!indicadores.has(piece.key))indicadores.set(piece.key,[]);
-  indicadores.get(piece.key).push({stat,value:Number(seconds.replace(",",".")),conditional});
+  indicadores.get(piece.key).push({stat,value,conditional});
  }
+ const registrarTiempo=(piece,stat,seconds,conditional)=>registrarIndicador(piece,stat,Number(seconds.replace(",",".")),conditional);
  const board=orderedBoard(p),states=temperatureMap(p),{tags,relations:tagRelations}=posicion.positional,relations=[...posicion.relations],flights=[],hasteTargets=[],burners=board.filter(burns);
  relations.push(...tagRelations);
  const add=(from,to,kind,label,text,conditional=false)=>{
@@ -301,7 +354,10 @@ function analizarRelaciones(p,posicion=contribucionesPosicionales(p)){
   const trigger=flightTrigger(text);
   if(trigger){
    const sources=flightSources(flights,trigger,listener),targets=distinct(sources.flatMap(f=>f.targets));
-   add(distinct(sources.map(f=>f.source)),[listener],"flight","Reacción al vuelo",text,true);
+   const quemadura=line.match(/(?:,| →) quema (\d+)(?: y |\.?$)/);
+   const label=quemadura?`${quemadura[1]} de quemadura al despegar`:"Reacción al vuelo";
+   add(distinct(sources.map(f=>f.source)),[listener],"flight",label,text,true);
+   if(quemadura&&sources.length)registrarIndicador(listener,"quemadura",Number(quemadura[1]),true);
    if(/, apresural[oa]s? \d+/.test(line)){add([listener],targets,"haste","Prisa al cambiar vuelo",text,true);hasteTargets.push({source:listener,targets});}
    if(trigger.weapon&&/, gana \d+ de dano$/.test(line))add([listener],targets,"scale","Daño al despegar",text,true);
   }
@@ -352,8 +408,9 @@ function boardChips(p){
  const posicion=contribucionesPosicionales(p);
  const {indicadores}=analizarRelaciones(p,posicion);
  return new Map(orderedBoard(p).map(piece=>{
-  const {amounts,multi,ammo}=lanzamiento(piece,posicion);
+  const {amounts,multi,ammo,critico}=lanzamiento(piece,posicion);
   const chips=Object.entries(amounts).filter(([,value])=>value>0).map(([stat,value])=>({stat,value,conditional:false}));
+  if(critico)chips.push({stat:"critico",value:critico,conditional:false});
   if(ammo)chips.push({stat:"municion",value:ammo,conditional:false});
   if(multi>baseMultilanzamiento)chips.push({stat:"multilanzamiento",value:multi,conditional:false});
   return [piece.key,[...chips,...(indicadores.get(piece.key)||[])]];

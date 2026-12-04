@@ -5,6 +5,7 @@ import csv
 import hashlib
 import io
 import json
+import math
 import re
 from pathlib import Path
 from datetime import date
@@ -63,11 +64,22 @@ def datos_web(fuente=None):
                 valor = atributos.get(origen)
                 if type(valor) is int and valor > minimo:
                     rarezas[nombre][destino] = valor
+            probabilidad = atributos.get("CritChance")
+            if type(probabilidad) in (int, float) and math.isfinite(probabilidad) and probabilidad > 0:
+                rarezas[nombre]["criticoBase"] = probabilidad
+            for campo in ("accion_critica", "reglas_critico"):
+                if campo in nivel:
+                    rarezas[nombre][campo] = nivel[campo]
             if "historica" in nivel:
                 rarezas[nombre]["historica"] = nivel["historica"]
         encantamientos = {
             nombre: {rareza: [e["texto"] for e in efectos] for rareza, efectos in valores["por_rareza"].items()}
             for nombre, valores in carta["encantamientos"].items()
+        }
+        critico_encantamientos = {
+            nombre: {campo: valores[campo] for campo in ("accion_critica", "reglas_critico") if campo in valores}
+            for nombre, valores in carta["encantamientos"].items()
+            if "accion_critica" in valores or "reglas_critico" in valores
         }
         imagen = BANCO / carta["imagen"]
         if not imagen.is_file():
@@ -84,6 +96,8 @@ def datos_web(fuente=None):
             "img": "banco/" + carta["imagen"], "artePendiente": bool(carta.get("arte_pendiente")),
             "nota": " ".join(filter(None, [nota, *historicas])),
         })
+        if critico_encantamientos:
+            cartas[-1]["criticoEncantos"] = critico_encantamientos
     version = hashlib.sha256((fuente["sha256_datos"] + fuente["sha256_traduccion"]).encode()).hexdigest()[:16]
     return {"version": version, "fecha": fuente["consulta"], "heroes": fuente["heroes_disponibles"], "cartas": cartas}
 

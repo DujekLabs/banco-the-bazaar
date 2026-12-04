@@ -196,6 +196,110 @@ def atributos_de_presentacion(carta, tier, base):
     return salida
 
 
+ACCIONES_CRITICAS = frozenset(
+    tipo for tipo, atributo in ATRIBUTOS.items() if atributo in UNIDADES
+)
+
+
+def tiene_accion_critica(acciones):
+    return any((accion.get("Trigger") or {}).get("$type") == "TTriggerOnCardFired"
+               and (accion.get("Action") or {}).get("$type") in ACCIONES_CRITICAS
+               for accion in acciones)
+
+
+def filtros_critico(condicion):
+    if not condicion:
+        return []
+    tipo = condicion.get("$type")
+    if tipo == "TCardConditionalAnd":
+        componentes = [filtros_critico(c) for c in condicion["Conditions"]]
+        return None if any(c is None for c in componentes) else [f for c in componentes for f in c]
+    if tipo == "TCardConditionalCanCrit" and not condicion.get("IsNot"):
+        return [{"tipo": "critico"}]
+    if tipo == "TCardConditionalTag" and condicion.get("Operator") in ("Any", "All", "None"):
+        etiquetas = condicion.get("Tags")
+        if isinstance(etiquetas, list) and all(isinstance(e, str) for e in etiquetas):
+            return [{"tipo": "etiquetas", "operador": condicion["Operator"], "valores": etiquetas}]
+    if tipo == "TCardConditionalAttribute" and condicion.get("Attribute") in ("Chilled", "Heated"):
+        comparacion = condicion.get("ComparisonValue") or {}
+        if comparacion.get("$type") == "TFixedValue" and comparacion.get("Value") == 0:
+            operator = condicion.get("ComparisonOperator")
+            if operator in ("Equal", "NotEqual", "GreaterThan"):
+                return [{"tipo": "temperatura", "valor": "frío" if condicion["Attribute"] == "Chilled" else "calor",
+                         "presente": operator != "Equal"}]
+    return None
+
+
+def destino_critico(destino):
+    filtros = filtros_critico(destino.get("Conditions"))
+    if filtros is None:
+        return None
+    tipo = destino.get("$type")
+    if tipo == "TTargetCardSelf":
+        return {"zona": "propio", "filtros": filtros}
+    if tipo == "TTargetCardSection" and destino.get("TargetSection") in ("SelfHand", "SelfHandAndStash"):
+        return {"zona": "tablero", "filtros": filtros, "excluir": bool(destino.get("ExcludeSelf"))}
+    if tipo == "TTargetCardXMost" and destino.get("TargetSection") == "SelfHand":
+        extremo = {"LeftMostCard": "primero", "RightMostCard": "ultimo"}.get(destino.get("TargetMode"))
+        if extremo:
+            return {"zona": "tablero", "filtros": filtros, "excluir": bool(destino.get("ExcludeSelf")),
+                    "extremo": extremo}
+    if tipo == "TTargetCardPositional" and destino.get("Origin") == "Self" and not destino.get("IncludeOrigin"):
+        zona = {"Neighbor": "adyacentes", "LeftCard": "izquierda", "RightCard": "derecha"}.get(destino.get("TargetMode"))
+        if zona:
+            return {"zona": zona, "filtros": filtros}
+    return None
+
+
+def valor_inicial_critico(expresion, atributos):
+    tipo = expresion.get("$type")
+    if tipo == "TFixedValue":
+        return valor_expresion(expresion, atributos)
+    if (tipo == "TReferenceValueCardAttribute" and (expresion.get("AttributeType") or "").startswith("Custom_")
+            and not expresion.get("Modifier") and not (expresion.get("Target") or {}).get("Conditions")):
+        return valor_expresion(expresion, atributos)
+    return None
+
+
+def reglas_critico(auras, atributos, tooltips):
+    indices = {}
+    for i, tooltip in enumerate(tooltips):
+        for clave in re.findall(r"\{aura\.([^.{}]+)(?:\.[^{}]+)?\}", tooltip["Content"]["Text"]):
+            indices.setdefault(clave, i)
+    reglas = []
+    for aura in auras:
+        accion = aura.get("Action") or {}
+        if (accion.get("$type") != "TAuraActionCardModifyAttribute" or accion.get("AttributeType") != "CritChance"
+                or accion.get("Operation") not in ("Add", "Subtract") or aura.get("Prerequisites")
+                or aura.get("ActiveIn") not in ("HandOnly", "HandAndStash") or aura.get("WorksIn") != "Anywhere"):
+            continue
+        destino = destino_critico(accion.get("Target") or {})
+        if destino is None:
+            continue
+        expresion = accion.get("Value") or {}
+        valor = valor_inicial_critico(expresion, atributos)
+        contador = None
+        if expresion.get("$type") == "TReferenceValueCardCount":
+            modificador = expresion.get("Modifier") or {}
+            contador = destino_critico(expresion.get("Target") or {})
+            if (contador is not None and modificador.get("ModifyMode") == "Multiply"
+                    and expresion.get("DefaultValue") in (None, 0)
+                    and (expresion.get("Target") or {}).get("TargetSection") != "SelfHandAndStash"):
+                valor = valor_inicial_critico(modificador.get("Value") or {}, atributos)
+        if type(valor) not in (int, float) or not math.isfinite(valor) or not valor:
+            continue
+        if accion["Operation"] == "Subtract":
+            valor = -valor
+        regla = {"destino": destino, "valor": valor}
+        if contador is not None:
+            regla["por"] = contador
+        clave = str(aura.get("Id"))
+        if clave in indices:
+            regla["linea"] = indices[clave]
+        reglas.append(regla)
+    return reglas
+
+
 def variantes(carta, traducciones, *, compacto=True):
     acumulados, niveles, atributos_por_tier = {}, {}, {}
     tooltips = carta["Localization"].get("Tooltips") or []
@@ -211,6 +315,15 @@ def variantes(carta, traducciones, *, compacto=True):
         para_texto = atributos_de_presentacion(carta, tier, acumulados)
         efectos = [{"texto": resumen(tooltips[i], carta, para_texto, traducciones, compacto=compacto)} for i in indices]
         nivel = {"efectos": efectos, "atributos_base": dict(acumulados), "indices_textos": indices}
+        if carta["Type"] == "Item" and acumulados.get("CooldownMax", 0) > 0:
+            habilidades = carta.get("Abilities") or {}
+            if tiene_accion_critica(habilidades.get(k, {}) for k in tier.get("AbilityIds") or []):
+                nivel["accion_critica"] = True
+        auras = carta.get("Auras") or {}
+        reglas = reglas_critico((auras.get(k, {}) for k in tier.get("AuraIds") or []),
+                               para_texto, [tooltips[i] for i in indices])
+        if reglas:
+            nivel["reglas_critico"] = reglas
         if acumulados.get("CooldownMax", 0) > 0:
             nivel["enfriamiento_s"] = acumulados["CooldownMax"] / 1000
         niveles[castellana], atributos_por_tier[castellana] = nivel, para_texto
@@ -225,6 +338,13 @@ def encantamientos(carta, atributos_por_tier, traducciones, *, compacto=True):
                                               compacto=compacto)}
                             for t in tooltips] for tier, atributos in atributos_por_tier.items()}
         salida[nombre] = {"referencias_textos": referencias(tooltips), "por_rareza": por_rareza}
+        if tiene_accion_critica((datos.get("Abilities") or {}).values()):
+            salida[nombre]["accion_critica"] = True
+        reglas = {rareza: reglas_critico((datos.get("Auras") or {}).values(),
+                                        {**atributos, **(datos.get("Attributes") or {})}, tooltips)
+                  for rareza, atributos in atributos_por_tier.items()}
+        if any(reglas.values()):
+            salida[nombre]["reglas_critico"] = {rareza: r for rareza, r in reglas.items() if r}
     return salida
 
 

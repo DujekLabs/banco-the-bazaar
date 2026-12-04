@@ -23,7 +23,7 @@ const partida=crearPartida({referencias,version:data.version,rarezas:tierNames,v
 const intercambio=crearIntercambioBuild({referencia:id=>cards.get(id)});
 const bancoBuilds=crearBancoBuilds({pedir:(...args)=>fetch(...args)});
 const consulta=crearConsulta({cartas:data.cartas,etiquetas:tagNames,nombreGrupo:groups});
-const lectura=crearLectura({fichas:data.cartas.map(({id,size,tags,tiers,ench})=>({id,size,tags,tiers,ench}))});
+const lectura=crearLectura({fichas:data.cartas.map(({id,size,tags,tiers,ench,criticoEncantos})=>({id,size,tags,tiers,ench,criticoEncantos}))});
 // Acceder de forma perezosa: el navegador puede lanzar una excepción incluso al leer localStorage.
 const storage={getItem:key=>window.localStorage.getItem(key),setItem:(key,valor)=>window.localStorage.setItem(key,valor),removeItem:key=>window.localStorage.removeItem(key)};
 const sistema=crearSistema({partida,ruta,objetivo,archivo,tusDatos,banco,consulta,ficha,storage,intercambio,bancoBuilds});
@@ -57,6 +57,7 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"
 const enchantNames={Golden:"Dorado",Heavy:"Pesado",Icy:"Helado",Turbo:"Turbo",Shielded:"Escudado",Restorative:"Restaurador",Toxic:"Tóxico",Fiery:"Ardiente",Shiny:"Brillante",Deadly:"Letal",Radiant:"Radiante",Obsidian:"Obsidiana",Mossy:"Musgoso"};
 const glyphs={cards:'<rect x="6" y="5" width="12" height="15" rx="2"/><path d="m5 7-2 1 2 12m14-13 2 1-1 11m-8-11 2 3-2 3-2-3z"/>',board:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M8 6v12m8-12v12"/>',book:'<path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1zM12 6v14"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',filter:'<path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',left:'<path d="m14 5-7 7 7 7"/>',right:'<path d="m9 5 7 7-7 7"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',star:'<path d="m12 2 2.5 6.5 7 .5-5.5 4.5 1.7 7-5.7-3.9L6.3 21 8 14 2.5 9l7-.5z"/>',case:'<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M8 8V4h8v4M3 13h18"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',spark:'<path d="m12 2 3.1 6.9L22 12l-6.9 3.1L12 22l-3.1-6.9L2 12l6.9-3.1z"/>',plus:'<path d="M12 4v16M4 12h16"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',check:'<path d="m4 12 5 5L20 6"/>',trophy:'<path d="M7 3h10v5c0 5-3 7-5 7s-5-2-5-7zm0 2H3v2c0 3 2 4 5 4m9-6h4v2c0 3-2 4-5 4m-4 4v5m-4 1h8"/>'};
 Object.assign(glyphs,{
+ crit:'<circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/>',
  damage:'<path d="m3 21 5-5m0-4 4 4m-2-2L18 4l3-1-1 3-10 8M6 17l1 1"/>',
  heal:'<path d="M12 21 3.8 12.8c-5.3-5.3 2-11.4 8.2-5.5 6.2-5.9 13.5.2 8.2 5.5z"/>',
  shield:'<path d="M12 22c5-2.5 8-6 8-11V5l-8-3-8 3v6c0 5 3 8.5 8 11Z"/>',

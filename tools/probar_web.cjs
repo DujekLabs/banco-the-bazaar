@@ -931,6 +931,45 @@ test("los indicadores de Dooley reflejan encantamientos, tipos adyacentes y pris
  })()`);
  assert.deepEqual(Array.from(resultado),[105,405,7,4,null,null]);
 });
+test("Ojo Agudo y una mejora adyacente comparten las reglas de las líneas y el indicador de crítico",()=>{
+ const ejecutar=app("mesa");
+ const resultado=ejecutar(`(()=>{
+  const item=(name,key,start)=>({...piece(byEnglish.get(name),"Bronce"),key,start});
+  const board=[item("Balloon Engine","motor",0),item("Flame Jet Drone","dron",2),item("Agility Boots","botas",3)];
+  const ojo={...piece(byEnglish.get("Keen Eye"),"Bronce"),key:"ojo"};
+  const mesa={...emptyRun(),hero:"Stelle",capacity:7,board,skills:[ojo]};
+  const movida={...mesa,board:board.map(o=>o.key==="botas"?{...o,start:6}:o)};
+  const valor=(p,key)=>boardEffects(p).get(key).find(c=>c.stat==="critico")?.value??null;
+  const graph=graphData(mesa),otroGrafo=graphData(movida);
+  const links=(g,key)=>g.edges.filter(e=>e.from===key).map(e=>e.to);
+  return [valor(mesa,"motor"),boardEffects(mesa).get("motor").find(c=>c.stat==="quemadura"),
+   valor(mesa,"dron"),valor(movida,"dron"),links(graph,"ojo"),links(graph,"botas"),links(otroGrafo,"botas"),
+   valor({...mesa,skills:[{...ojo,tier:"Oro"}]},"dron"),
+   boardLines(mesa,graph,"botas").svg.includes('marker-end'),
+   boardLines(movida,otroGrafo,"botas").svg.match(/<path class="([^"]*)"/g),
+   graph.edges.find(e=>e.from==="ojo").text.includes("Tus ítems"),
+   graph.edges.find(e=>e.from==="botas").text.includes("adyacentes")];
+ })()`);
+ assert.deepEqual(JSON.parse(JSON.stringify(resultado)),[
+  null,{stat:"quemadura",value:3,conditional:true},7,4,["dron"],["dron"],[],15,true,['<path class="board-line-conditional"'],true,true,
+ ]);
+});
+test("los extremos filtran antes de elegir y las armas contadas explican el crítico superior a 100",()=>{
+ const ejecutar=app("mesa");
+ const resultado=ejecutar(`(()=>{
+  const item=(name,tier,key,start)=>({...piece(byEnglish.get(name),tier),key,start});
+  const board=[item("Balloon Engine","Bronce","motor",0),item("Letter Opener","Oro","carta",2),
+   item("Flame Jet Drone","Bronce","dron",3)];
+  const skills=[item("Left Eye","Bronce","izquierda"),item("Arms Race","Bronce","carrera")];
+  const mesa={...emptyRun(),hero:"Stelle",capacity:7,board,skills};
+  const letra=(p)=>boardEffects(p).get("carta").find(c=>c.stat==="critico")?.value;
+  const movida={...mesa,board:board.map(o=>o.key==="carta"?{...o,start:5}:o)};
+  const edges=graphData(mesa).edges;
+  return [letra(mesa),letra(movida),edges.filter(e=>e.from==="izquierda").map(e=>e.to),
+   edges.filter(e=>e.to==="carrera").map(e=>[e.from,e.label])];
+ })()`);
+ assert.deepEqual(JSON.parse(JSON.stringify(resultado)),[160,152,["carta"],[["carta","Cuenta para el crítico"]]]);
+});
 test("un ítem Tech activa el indicador de carga de la Placa Base",()=>{
  const ejecutar=app("mesa");
  const resultado=ejecutar(`(()=>{

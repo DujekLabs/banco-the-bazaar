@@ -5,7 +5,7 @@ function selectedPiece(p=run){return selected?p[selected.zone]?.find(o=>o.key===
 const boardEffectStyles={
  dano:["Daño","damage"],curacion:["Curación","heal"],escudo:["Escudo","shield"],
  quemadura:["Quemadura","burn"],veneno:["Veneno","poison"],regeneracion:["Regeneración","regen"],
- saludmaxima:["Reducción de salud máxima","healthLoss"," %"],prisa:["Prisa","haste"," s"],carga:["Carga","charge"," s"],
+ critico:["Probabilidad de crítico","crit"," %"],saludmaxima:["Reducción de salud máxima","healthLoss"," %"],prisa:["Prisa","haste"," s"],carga:["Carga","charge"," s"],
  multilanzamiento:["Multilanzamiento","repeat"],municion:["Munición inicial","ammo"]
 };
 function chipValue(stat,value){return stat==="multilanzamiento"?`×${value}`:combatNumber(value)+(boardEffectStyles[stat][2]||"");}
@@ -54,7 +54,45 @@ function paintBoardPreview(frame,after){
  }
  return changed;
 }
-function boardHtml(p,editable,pendientes=[]){
+function boardLines(p,graph,key,visible=p){
+ const focus=activeGraphPiece(graph,key);
+ if(!focus)return {svg:"",label:""};
+ const width=p.capacity*100;
+ const points=new Map([...p.board,...visible.board].map(piece=>[piece.key,{x:(piece.start+cards.get(piece.id).size/2)*100,y:6}]));
+ const edges=graph.edges.filter(({from,to})=>from!==to&&(from===focus.key||to===focus.key));
+ const endpoints=new Set(edges.flatMap(({from,to})=>[from,to]));
+ const skills=p.skills.filter(piece=>endpoints.has(piece.key));
+ skills.forEach((piece,i)=>points.set(piece.key,{x:width*(i+1)/(skills.length+1),y:51}));
+ const pairs=new Map();
+ for(const {from,to,conditional} of edges){
+  const a=points.get(from),b=points.get(to);
+  if(!a||!b||a.x===b.x&&a.y===b.y)continue;
+  const pair=JSON.stringify([from,to]),existing=pairs.get(pair);
+  if(existing&&!existing.conditional)continue;
+  pairs.set(pair,{a,b,conditional});
+ }
+ if(!pairs.size)return {svg:"",label:""};
+ const paths=[...pairs.values()].map(({a,b,conditional})=>{
+  const peak=Math.min(43,18+Math.abs(a.x-b.x)/13);
+  const control=a.y===b.y?`Q ${(a.x+b.x)/2} ${peak*2} `:"L ";
+  return `<path class="${conditional?"board-line-conditional":""}" d="M ${a.x} ${a.y} ${control}${b.x} ${b.y}" marker-end="url(#mesa-line-arrow)"/>`;
+ }).join("");
+ const conditional=[...pairs.values()].some(p=>p.conditional);
+ const svg=`<svg viewBox="0 0 ${width} 58" preserveAspectRatio="none" focusable="false" aria-hidden="true">
+ <defs><marker id="mesa-line-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 8 4 0 8z"/></marker></defs>${paths}</svg>`;
+ const label=[visible!==p?"Conexiones en la vista previa":"",cards.get(focus.id).es,...skills.filter(piece=>piece.key!==focus.key).map(piece=>cards.get(piece.id).es),
+  conditional?"Línea discontinua para efectos condicionales":""].filter(Boolean).join(" · ");
+ return {svg,label};
+}
+function paintBoardLines(frame,p=run,graph=graphData(p),key=selected?.key){
+ const root=frame?.querySelector("[data-board-links]");
+ const legend=$("#mesa [data-board-links-label]");
+ if(!root||!legend)return;
+ const {svg,label}=boardLines(p,graph,key,run);
+ root.innerHTML=svg;
+ legend.textContent=label;
+}
+function boardHtml(p,editable,pendientes=[],graph){
  const states=temperatureMap(p),effects=boardEffects(p);
  const slots=Array.from({length:p.capacity},(_,i)=>{
   const ocupado=p.board.some(o=>i>=o.start&&i<o.start+cards.get(o.id).size);
@@ -70,8 +108,9 @@ function boardHtml(p,editable,pendientes=[]){
  }).join("");
  const labels=Array.from({length:p.capacity},(_,i)=>`<span class="num">${i+1}</span>`).join("");
  const sockets=p.hero==="Jules"?`<div class="socket-row" style="--cap:${p.capacity}">${Array.from({length:p.capacity},(_,i)=>`<button class="socket s-${norm(p.sockets[i]||"vacio")}" data-socket="${i}" ${editable?"":"disabled"} aria-label="Temperatura del hueco ${i+1}: ${temperatures[p.sockets[i]]||"sin efecto"}" title="${i+1} · ${temperatures[p.sockets[i]]||"Sin efecto"}">${({"frío":"❄",calor:"♨","?":"?"})[p.sockets[i]]||"·"}</button>`).join("")}</div>`:"";
+ const lines=editable?boardLines(p,graph||graphData(p),selected?.key):null;
  const inciertas=pendientes.map(({start,size,id})=>`<span class="board-card build-pendiente" style="grid-column:${start+1}/span ${size}">${id?esc(cards.get(id).es):"Sin identificar"}</span>`).join("");
- return `<div class="board-scroll"><div class="board-frame" style="--cap:${p.capacity}"><div class="board-track">${slots}${objs}${inciertas}</div><div class="slot-labels">${labels}</div>${sockets}</div></div>${p.board.length?'<p class="board-effects-note">Valores iniciales calculados por uso · munición inicial · * depende de una condición<span data-board-preview-note hidden> · <strong>Vista previa</strong> · +/− cambio respecto a tu mesa</span></p>':""}`;
+ return `<div class="board-scroll"><div class="board-frame" style="--cap:${p.capacity}"><div class="board-track">${slots}${objs}${inciertas}</div><div class="slot-labels">${labels}</div>${sockets}${editable?`<div class="board-connections" data-board-links>${lines.svg}</div>`:""}</div></div>${lines?`<p class="board-connections-label" data-board-links-label>${esc(lines.label)}</p>`:""}${p.board.length?'<p class="board-effects-note">Valores iniciales calculados por uso · munición inicial · * depende de una condición<span data-board-preview-note hidden> · <strong>Vista previa</strong> · +/− cambio respecto a tu mesa</span></p>':""}`;
 }
 function pieceStrip(p,zone,editable,{arrastrar=editable}={}){
  if(!p[zone].length)return `<p class="quiet">${zone==="skills"?"Sin habilidades registradas.":"El baúl está vacío."}</p>`;
@@ -132,12 +171,18 @@ function moveControl(){
  <button class="primary" data-act="confirmMove" aria-describedby="move-summary" disabled>Aplicar movimiento</button>
  <button class="outline" data-act="cancelMove">Cancelar</button></div></div>`;
 }
+function propuestaMovimientoActual(){
+ const preview=currentMovePreview();
+ return preview&&preview.pos!==null?tryBoardMove(run,preview.source,preview.pos):null;
+}
 function refreshMovePreview(){
  const panel=$("#mesa [data-move-comparison]");
  if(!panel||!currentMovePreview())return;
- const proposal=movePreview.pos===null?null:tryBoardMove(run,movePreview.source,movePreview.pos);
+ const proposal=propuestaMovimientoActual();
  const frame=$("#mesa .board-frame");
  const chipChanges=paintBoardPreview(frame,proposal?.after);
+ const focused=$('#mesa [data-graph-node][aria-pressed="true"]')?.dataset?.graphNode;
+ paintBoardLines(frame,proposal?.after||run,undefined,focused);
  panel.innerHTML=proposal?moveComparison(proposal,chipChanges):"";
  $('#mesa [data-act="confirmMove"]').disabled=!proposal;
  const destination=proposal?.after.board.find(o=>o.key===movePreview.source.key);
@@ -209,12 +254,12 @@ function runNumberField(p,key,label){
  return runField({key,label,control:`<input id="run-${key}" type="number" min="1" max="${partida.limites[key]}" data-run="${key}" aria-describedby="run-${key}-error" value="${p[key]??""}" placeholder="–">`});
 }
 function runEditor(){
- const p=run,advertirHeroe=Boolean(p.route||routeOffers.length);
+ const p=run,graph=graphData(p),advertirHeroe=Boolean(p.route||routeOffers.length);
  $("#mesa").innerHTML=`<div class="page-head"><div><div class="eyebrow"><span class="rule"></span> CONSTRUCTOR</div><h1>Mi mesa</h1></div><div class="action-row"><button class="outline" data-act="newRun" title="Conserva la partida actual en Builds">Nueva partida</button><button class="outline" data-act="export">Exportar mesa</button><button class="outline" data-act="import">Importar</button><input id="file-import" type="file" accept=".json,application/json" hidden><button class="primary" data-act="saveBuild">${icon("book")} Guardar build</button></div></div>
  <div class="panel form-grid">${runField({key:"name",label:"Nombre de la partida",clase:"name-field",control:`<input id="run-name" data-run="name" aria-describedby="run-name-error" maxlength="${partida.limites.name}" value="${esc(p.name)}">`})}${runField({key:"hero",label:"Héroe",control:`<select id="run-hero" data-run="hero" aria-describedby="run-hero-error${advertirHeroe?" hero-change-help":""}">${options(heroesDisponibles,p.hero)}</select>`})}${[["day","Día"],["level","Nivel"],["capacity","Huecos"]].map(([k,l])=>runNumberField(p,k,l)).join("")}${advertirHeroe?'<p class="hero-change-help" id="hero-change-help">Si cambias de héroe, dejarás de seguir esta ruta y se descartarán las ofertas anotadas. La mesa, el baúl, las habilidades y el objetivo se conservan.</p>':""}</div>
  ${routeMesaSummary(p)}
- <div class="panel"><div class="panel-head"><div><h2>Tablero</h2><p>${used(p)} de ${p.capacity} huecos ocupados · ${p.capacity-used(p)} libres</p></div><button class="primary" data-picker="board">${icon("plus")} Objeto</button></div>${boardHtml(p,true)}${p.hero==="Jules"?`<p class="socket-help">Pulsa bajo cada hueco para alternar su temperatura. ❄ Enfriado · ♨ Calentado · ? Sin confirmar</p>`:""}${selected?.zone==="board"?editorTools():p.board.length?'<p class="quiet board-help">Selecciona una pieza para probar otra posición o arrástrala al tablero.</p>':""}</div>
- <div class="panel reading-panel">${readingPanel(p,true)}</div>
+ <div class="panel"><div class="panel-head"><div><h2>Tablero</h2><p>${used(p)} de ${p.capacity} huecos ocupados · ${p.capacity-used(p)} libres</p></div><button class="primary" data-picker="board">${icon("plus")} Objeto</button></div>${boardHtml(p,true,[],graph)}${p.hero==="Jules"?`<p class="socket-help">Pulsa bajo cada hueco para alternar su temperatura. ❄ Enfriado · ♨ Calentado · ? Sin confirmar</p>`:""}${selected?.zone==="board"?editorTools():p.board.length?'<p class="quiet board-help">Selecciona una pieza para probar otra posición o arrástrala al tablero.</p>':""}</div>
+ <div class="panel reading-panel">${readingPanel(p,true,graph)}</div>
  ${[["stash","Baúl","Objeto"],["skills","Habilidades","Habilidad"]].map(([z,title,add])=>`<div class="panel" data-dropzone="${z}"><div class="panel-head"><h2>${title} <small>${p[z].length}</small></h2><button class="outline" data-picker="${z}">${icon("plus")} ${add}</button></div>${pieceStrip(p,z,true)}${selected?.zone===z?editorTools():""}</div>`).join("")}
  ${goalPanel(p)}<div class="panel">${runField({key:"notes",label:"Notas de la partida",control:`<textarea id="run-notes" data-run="notes" aria-describedby="run-notes-error" maxlength="${partida.limites.notes}" rows="3" placeholder="Qué funcionó, qué te faltó…">${esc(p.notes)}</textarea>`})}</div><div class="panel"><div class="panel-head"><div><h2>Tus datos</h2><p>Descarga la partida y todas las builds guardadas, o borra los datos locales.</p></div><div class="action-row"><button class="outline" data-act="exportAll">Exportar todo</button><button class="text-btn danger" data-act="deleteAll">Borrar datos</button></div></div></div>`;
  paintArt($("#mesa"));
