@@ -841,6 +841,73 @@ def simular_movimiento_mak(page, origin, captures, ancho):
     print(f"Simulación y comparación de Mak comprobadas a {ancho}px")
 
 
+def comprobar_critico_stelle(page, origin, captures, ancho):
+    archivos = ("catalogo-es.json", "catalogo-dooley-es.json", "catalogo-mak-es.json")
+    cartas = {
+        carta["nombre_en"]: carta["id"]
+        for archivo in archivos
+        for carta in json.loads((ROOT / "banco" / archivo).read_text(encoding="utf-8"))["cartas"]
+    }
+    board = [
+        {"id": cartas[name], "key": key, "tier": "Bronce", "ench": "", "start": start}
+        for name, key, start in (
+            ("Balloon Engine", "motor", 0), ("Flame Jet Drone", "dron", 2), ("Agility Boots", "botas", 3)
+        )
+    ]
+    mesa = {
+        "name": "Ensayo de crítico de Stelle", "hero": "Stelle", "day": None, "level": None,
+        "capacity": 7, "stash": [], "sockets": {}, "notes": "", "version": None, "board": board,
+        "skills": [{"id": cartas["Keen Eye"], "key": "ojo", "tier": "Bronce", "ench": ""}],
+    }
+    dato = json.dumps({"mesa": mesa, "pendientes": []}).encode()
+    page.goto(origin + "/index.html#builds", wait_until="load")
+    page.get_by_label("Pega el código de la build").fill("TB1." + urlsafe_b64encode(dato).decode().rstrip("="))
+    page.get_by_role("button", name="Usar en mi mesa").click()
+
+    panel = page.locator("#mesa")
+    motor = panel.locator(".board-card").filter(has_text="Motor de Globo")
+    dron = panel.locator(".board-card").filter(has_text="Dron de Propulsión a Llama")
+    botas = panel.locator(".board-card").filter(has_text="Botas de Agilidad")
+    critico = dron.locator('[data-board-effect="critico"]')
+    lineas = panel.locator("[data-board-links]")
+    expect(motor.locator('[data-board-effect="critico"]')).to_have_count(0)
+    expect(motor.locator('[data-board-effect="quemadura"]')).to_have_text("3*")
+    expect(critico.locator("b")).to_have_text("7 %")
+    panel.get_by_role("button", name=re.compile(r"^Ojo Agudo Habilidad")).click()
+    leyenda = panel.locator("[data-board-links-label]")
+    expect(leyenda).to_contain_text("Ojo Agudo")
+    expect(lineas.locator('svg > path:not(.board-line-conditional)')).to_have_count(1)
+    botas.click()
+    expect(leyenda).to_contain_text("Botas de Agilidad")
+    expect(lineas.locator('svg > path:not(.board-line-conditional)')).to_have_count(1)
+    flecha_critico = lineas.locator('svg > path:not(.board-line-conditional)')
+    anclaje = flecha_critico.get_attribute("d")
+    panel.get_by_role("button", name="Probar posición").press("Enter")
+    destino = panel.get_by_role("combobox", name="Destino")
+    destino.select_option("2")
+    expect(flecha_critico).to_have_attribute("d", anclaje)
+    destino.select_option("6")
+    expect(critico.locator("b")).to_have_text("4 %")
+    expect(critico.locator("small")).to_have_text("-3")
+    expect(leyenda).to_contain_text("Conexiones en la vista previa")
+    expect(lineas.locator('svg > path:not(.board-line-conditional)')).to_have_count(0)
+    panel.get_by_role("button", name="Cancelar", exact=True).press("Enter")
+    expect(critico.locator("b")).to_have_text("7 %")
+    expect(lineas.locator("svg")).to_be_visible()
+    check_overflow(page)
+    if ancho == 1440:
+        leyenda.locator("..").screenshot(path=captures / "stelle-critico.png", animations="disabled")
+    panel.get_by_role("button", name="Probar posición").press("Enter")
+    panel.get_by_role("combobox", name="Destino").select_option("6")
+    panel.get_by_role("button", name="Aplicar movimiento").press("Enter")
+    expect(botas).to_have_attribute("data-pos", "6")
+    expect(critico.locator("b")).to_have_text("4 %")
+    page.reload(wait_until="load")
+    expect(botas).to_have_attribute("data-pos", "6")
+    expect(critico.locator("b")).to_have_text("4 %")
+    print(f"Crítico de Stelle y líneas de posición comprobados a {ancho}px")
+
+
 def builds_compartidas(browser, captures):
     with isolated_context(browser, PAGES, 800) as context:
         publicaciones = []
@@ -937,6 +1004,8 @@ def main():
             for ancho in (320, 1440):
                 with isolated_page(browser, origin, ancho) as page:
                     simular_movimiento_mak(page, origin, args.capturas, ancho)
+                with isolated_page(browser, origin, ancho) as page:
+                    comprobar_critico_stelle(page, origin, args.capturas, ancho)
             with isolated_page(browser, origin, VIEWPORTS["escritorio"]) as page:
                 portable_scenario(page, origin, args.capturas)
             with isolated_page(browser, origin, VIEWPORTS["estrecho"]) as page:
