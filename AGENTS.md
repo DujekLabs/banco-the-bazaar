@@ -9,6 +9,12 @@ Este proyecto sigue el manual de estilo del plugin «biblia». Consulta el regis
 - Nada se entrega sin revisión: el PR se abre al empezar y, como último paso, `/biblia:revisar` (Codex: `$biblia:revisar`), que audita el trabajo y deja el commit de revisión. Sin él no se puede marcar el PR como listo ni fusionarlo, y el check «biblia» de GitHub lo exige en cada PR.
 <!-- biblia:fin -->
 
+### Índice y tablero
+
+- Documentación: [`docs/INDICE.md`](docs/INDICE.md) enlaza la fuente de cada tema. Quien añade, mueve o retira un documento actualiza su línea en el mismo PR.
+- Tareas: el tablero es el [issue #18](https://github.com/DujekLabs/banco-the-bazaar/issues/18). Antes de empezar, mira que nadie esté tocando tus ficheros y apunta la tarea con el siguiente T## libre. Su rama y su PR llevan ese T## en el título. Al abrir o entregar el PR, actualiza su fila.
+- Codex y Claude trabajan cada tarea en su rama y su PR. Fusionar requiere siempre el OK de Jorge.
+
 ### Límite de la comprobación en este proyecto
 
 Los módulos fuente se separan por concepto y `app/aplicacion.js` se genera a partir de ellos. El comprobador oficial verifica arquitectura y controles básicos de seguridad. La revisión manual abarca también el comportamiento, las sincronizaciones, la accesibilidad y la persistencia. El informe histórico `docs/arquitectura/DEUDAS-BIBLIAS-2.0.md` se conserva. El estado y plan de la revisión manual están en `docs/auditoria/AUDITORIA-2026-12-01.md`.
