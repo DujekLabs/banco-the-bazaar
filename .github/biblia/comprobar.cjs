@@ -229,7 +229,8 @@ function aplicarDeudas() {
 }
 
 // ---------------------------------------------------------------- revisión
-function git(...a) { return execFileSync("git", a, { cwd: raiz, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
+// NoDefaultCurrentDirectoryInExePath: en Windows, que no se busque git en la carpeta del repositorio
+function git(...a) { return execFileSync("git", a, { cwd: raiz, env: { ...process.env, NoDefaultCurrentDirectoryInExePath: "1" }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
 
 function revision() {
   let sha, padre, mensaje;
