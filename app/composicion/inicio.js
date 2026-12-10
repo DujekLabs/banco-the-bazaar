@@ -118,7 +118,7 @@ const actions={
   const panel=document.getElementById(vista);
   if(desdeConexiones){
    const nodo=[...panel.querySelectorAll("[data-graph-node]")].find(el=>el.dataset.graphNode===ctx.key);
-   if(nodo){focusGraph(nodo,run);nodo.focus();return;}
+   if(nodo){enfocarNodoGrafo(nodo);nodo.focus();return;}
   }
   const pieza=[...panel.querySelectorAll("[data-piece][data-zone]")].find(el=>el.dataset.piece===ctx.key&&el.dataset.zone===ctx.zone);
   pieza?.focus();
@@ -149,6 +149,13 @@ function guardaClick(d){
   "pos" in d&&!("piece" in d)&&currentView()==="mesa"&&selected&&selected.zone!=="skills"||
   "routeIncrement" in d||"routePivot" in d||"routeConfirm" in d||["follow","stop"].includes(d.routeAction);
 }
+function enfocarNodoGrafo(control){
+ const vista=currentView();
+ focusGraph(control,vista==="builds"?previewRun:run);
+ if(vista!=="mesa")return;
+ const proposal=propuestaMovimientoActual();
+ paintBoardLines($("#mesa .board-frame"),proposal?.after||run,undefined,control.dataset.graphNode);
+}
 function procesarClick(el,d){
  if("nav" in d){
   const wasPicking=Boolean(picking);picking=null;pickPosition=null;
@@ -156,7 +163,7 @@ function procesarClick(el,d){
   if(d.nav==="builds"){previewId=null;if(currentView()==="builds")buildsView();}
   return;
  }
- if("graphNode" in d){focusGraph(el,currentView()==="builds"?previewRun:run);return;}
+ if("graphNode" in d){enfocarNodoGrafo(el);return;}
  if("act" in d){actions[d.act]?.();return;}
  if(currentView()==="rutas"&&routeClick(d))return;
  if("slide" in d){slide=(slide+Number(d.slide)+originals.length)%originals.length;$("#escaparate").innerHTML=heroHtml();paintArt($("#escaparate"));return;}

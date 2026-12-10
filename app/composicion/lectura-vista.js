@@ -52,10 +52,13 @@ function graphConnections(piece,graph){
  <div class="graph-connection-head"><h3>${esc(card.es)}</h3><button class="outline" ${graphFichaAttrs(piece)} aria-label="Ver ficha de ${esc(card.es)}">Ver ficha</button></div>
  ${groups?`<div class="graph-directions">${groups}</div>`:'<p class="quiet">Sin conexiones reconocidas.</p>'}</section>`;
 }
+function activeGraphPiece(graph,preferred){
+ const connected=new Set(graph.edges.flatMap(edge=>edge.from===edge.to?[]:[edge.from,edge.to]));
+ return graph.nodes.find(piece=>piece.key===preferred)||graph.nodes.find(piece=>connected.has(piece.key))||graph.nodes[0];
+}
 function synergyGraph(graph,preferred){
- if(!graph.nodes.length)return '<p class="quiet">Añade objetos o habilidades para ver sus conexiones.</p>';
- const connected=new Set(graph.edges.flatMap(edge=>[edge.from,edge.to]));
- const first=graph.nodes.find(piece=>piece.key===preferred)||graph.nodes.find(piece=>connected.has(piece.key))||graph.nodes[0];
+ const first=activeGraphPiece(graph,preferred);
+ if(!first)return '<p class="quiet">Añade objetos o habilidades para ver sus conexiones.</p>';
  return `<section class="synergy-graph" aria-label="Conexiones por pieza">
  <div class="graph-pieces" role="group" aria-label="Piezas de la mesa y habilidades">${graph.nodes.map(piece=>graphNode(piece,first.key)).join("")}</div>
  <div class="graph-results" aria-live="polite">${graphConnections(first,graph)}</div>
@@ -74,6 +77,7 @@ function focusGraph(control,mesa){
  const results=root.querySelector(".graph-results");
  results.innerHTML=graphConnections(piece,graph);
  paintArt(results);
+
 }
 let combatSeconds=defaultCombatDuration;
 const combatMetrics=[["dano","Daño directo"],["veneno","Veneno aplicado"],["quemadura","Quemadura aplicada"]];
@@ -102,8 +106,8 @@ function updateCombatPanel(control,p){
  control.closest(".combat-reading").querySelector("[data-combat-output]").innerHTML=combatOutput(p);
  if(currentView()==="mesa")refreshMovePreview();
 }
-function readingPanel(p,editable){
- const graph=graphData(p),relations=graph.relations,order=activationGroups(p),chips=os=>os.map(o=>readingChip(o,editable)).join("");
+function readingPanel(p,editable,graph=graphData(p)){
+ const relations=graph.relations,order=activationGroups(p),chips=os=>os.map(o=>readingChip(o,editable)).join("");
  return `<h2 id="synergy-title" tabindex="-1">Mapa de sinergias</h2>
  ${combatPanel(p)}<p class="reading-help">Selecciona una pieza para ver qué recibe y a quién afecta.</p>
  ${synergyGraph(graph,editable?selected?.key:null)}
