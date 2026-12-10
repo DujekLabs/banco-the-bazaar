@@ -103,5 +103,17 @@
     "probar_web.cjs",
     "aplicacion.js"
   ],
-  "deudas": []
+  "deudas": [],
+  "orquestacion": {
+    "version": "2",
+    "indice": "docs/INDICE.md",
+    "tablero": "https://github.com/DujekLabs/banco-the-bazaar/issues/18",
+    "equipos": ["Claude", "Codex"],
+    "papeles": {},
+    "personalizado": [
+      "Solo índice y tablero: sin sesiones fijas, sin estado para retomar y sin carpeta de decisiones (Jorge, 11-dic-2026)",
+      "El tablero es el issue #18, fijado en el repositorio",
+      "Codex y Claude trabajan cada tarea en su rama y su PR; fusionar requiere el OK de Jorge"
+    ]
+  }
 }
