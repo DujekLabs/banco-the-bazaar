@@ -1,0 +1,192 @@
+- link "Saltar al contenido":
+  - /url: "#contenido"
+- banner:
+  - link "Banco de The Bazaar, inicio":
+    - /url: "#catalogo"
+    - text: Banco de
+    - emphasis: The Bazaar
+  - navigation "Navegación principal":
+    - link "Catálogo":
+      - /url: "#catalogo"
+    - link "Mi mesa":
+      - /url: "#mesa"
+    - link "Builds":
+      - /url: "#builds"
+    - link "Rutas":
+      - /url: "#rutas"
+    - link "Parches":
+      - /url: "#parches"
+- main:
+  - button "Todas las builds"
+  - text: Stelle · PARTIDA GANADORA
+  - heading "Vuelo y quemadura" [level=1]
+  - paragraph: 10 victorias · 20 de prestigio · 3948 de salud · Nivel 11 · Día 10 · Versión 6bfc87b59dde4854
+  - button "Copiar código"
+  - button "Fijar como objetivo"
+  - button "Usar en mi mesa"
+  - paragraph: Esto reemplaza tu mesa. Si contiene cambios, queda guardada en Builds.
+  - status
+  - heading "Orden de la mesa" [level=2]
+  - text: 10 / 10 huecos identificados
+  - button "Dron Solar, Oro, hueco 1": Escudo 40. Quemadura 3 Dron Solar
+  - button "Sirenas, Oro, hueco 2": Quemadura 2. Multilanzamiento ×2. Prisa 1 s Sirenas
+  - button "Motor de Globo, Oro, hueco 4": Motor de Globo
+  - button "Simulador de Caída Libre, Diamante, hueco 6": Simulador de Caída Libre
+  - button "Dron de Propulsión a Llama, Diamante, hueco 8": Quemadura 4 Dron de Propulsión a Llama
+  - button "Auriculares, Plata, hueco 9": Auriculares
+  - button "Linternas de Tráfico, Oro, hueco 10": Linternas de Tráfico
+  - text: 1 2 3 4 5 6 7 8 9 10
+  - paragraph: Valores iniciales calculados por uso · munición inicial · * depende de una condición
+  - heading "Habilidades" [level=2]
+  - button "Llamas Abrasadoras Plata"
+  - button "Ruedas Ardientes Oro"
+  - button "Llama Viviente Diamante"
+  - heading "Mapa de sinergias" [level=2]
+  - heading "Daño estimado" [level=3]
+  - text: Duración
+  - combobox "Duración":
+    - option "10 s"
+    - option "15 s" [selected]
+    - option "30 s"
+  - term: Daño directo
+  - definition: "0"
+  - term: Veneno aplicado
+  - definition: "0"
+  - term: Quemadura aplicada
+  - definition: "29"
+  - group: Aportación por objeto
+  - paragraph: Estimación con tiempos base y sinergias calculables. Veneno y Quemadura muestran cargas aplicadas. El rival, los críticos y los efectos o encantamientos pendientes de modelar pueden cambiar el resultado.
+  - paragraph: Selecciona una pieza para ver qué recibe y a quién afecta.
+  - region "Conexiones por pieza":
+    - group "Piezas de la mesa y habilidades":
+      - button "Dron Solar Hueco 1 · Oro" [pressed]:
+        - strong: Dron Solar
+        - text: Hueco 1 · Oro
+      - button "Sirenas Huecos 2–3 · Oro":
+        - strong: Sirenas
+        - text: Huecos 2–3 · Oro
+      - button "Motor de Globo Huecos 4–5 · Oro":
+        - strong: Motor de Globo
+        - text: Huecos 4–5 · Oro
+      - button "Simulador de Caída Libre Huecos 6–7 · Diamante":
+        - strong: Simulador de Caída Libre
+        - text: Huecos 6–7 · Diamante
+      - button "Dron de Propulsión a Llama Hueco 8 · Diamante":
+        - strong: Dron de Propulsión a Llama
+        - text: Hueco 8 · Diamante
+      - button "Auriculares Hueco 9 · Plata":
+        - strong: Auriculares
+        - text: Hueco 9 · Plata
+      - button "Linternas de Tráfico Hueco 10 · Oro":
+        - strong: Linternas de Tráfico
+        - text: Hueco 10 · Oro
+      - button "Llamas Abrasadoras Habilidad · Plata":
+        - strong: Llamas Abrasadoras
+        - text: Habilidad · Plata
+      - button "Ruedas Ardientes Habilidad · Oro":
+        - strong: Ruedas Ardientes
+        - text: Habilidad · Oro
+      - button "Llama Viviente Habilidad · Diamante":
+        - strong: Llama Viviente
+        - text: Habilidad · Diamante
+    - heading "Dron Solar" [level=3]
+    - button "Ver ficha de Dron Solar": Ver ficha
+    - heading "Recibe de" [level=4]
+    - button "Ver ficha de Sirenas, Oro, Huecos 2–3": Sirenas
+    - text: Huecos 2–3
+    - list:
+      - listitem:
+        - strong: Prisa · destino posible
+        - text: Condicional
+        - paragraph: Apresura 2 ítem(s) 1 segundo
+    - button "Ver ficha de Auriculares, Plata, Hueco 9": Auriculares
+    - text: Hueco 9
+    - list:
+      - listitem:
+        - strong: Prisa al cambiar vuelo
+        - text: Condicional
+        - paragraph: Cuando tus ítems comienzan a Volar, Apresúralos 2 segundos
+    - button "Ver ficha de Ruedas Ardientes, Oro, Habilidad": Ruedas Ardientes
+    - text: Habilidad
+    - list:
+      - listitem:
+        - strong: Quemadura al usar
+        - text: Condicional
+        - paragraph: Cuando usas un Vehículo o Dron, tus ítems ganan 2 de Quemadura
+    - button "Ver ficha de Llama Viviente, Diamante, Habilidad": Llama Viviente
+    - text: Habilidad
+    - list:
+      - listitem:
+        - strong: Reduce enfriamiento con salud baja
+        - text: Condicional
+        - paragraph: La primera vez que bajes de la mitad de Salud, el Enfriamiento de tus ítems de Quemadura se reduce a la mitad
+    - button "Ver ficha de Motor de Globo, Oro, Huecos 4–5": Motor de Globo
+    - text: Huecos 4–5
+    - list:
+      - listitem:
+        - strong: Destino de vuelo posible
+        - text: Condicional
+        - paragraph: Un ítem comienza a Volar
+    - button "Ver ficha de Linternas de Tráfico, Oro, Hueco 10": Linternas de Tráfico
+    - text: Hueco 10
+    - list:
+      - listitem:
+        - strong: Destino de vuelo posible
+        - text: Condicional
+        - paragraph: 3 ítem(s) dejan de Volar
+    - button "Ver ficha de Llamas Abrasadoras, Plata, Habilidad": Llamas Abrasadoras
+    - text: Habilidad
+    - list:
+      - listitem:
+        - strong: Quemadura al apresurar
+        - text: Condicional
+        - paragraph: Cuando Apresuras un ítem de Quemadura, gana 1 de Quemadura
+    - heading "Afecta a" [level=4]
+    - button "Ver ficha de Motor de Globo, Oro, Huecos 4–5": Motor de Globo
+    - text: Huecos 4–5
+    - list:
+      - listitem:
+        - strong: Reacción al vuelo
+        - text: Condicional
+        - paragraph: Cuando tus ítems empiezan a Volar, Quema 9
+    - button "Ver ficha de Auriculares, Plata, Hueco 9": Auriculares
+    - text: Hueco 9
+    - list:
+      - listitem:
+        - strong: Reacción al vuelo
+        - text: Condicional
+        - paragraph: Cuando tus ítems comienzan a Volar, Apresúralos 2 segundos
+    - button "Ver ficha de Ruedas Ardientes, Oro, Habilidad": Ruedas Ardientes
+    - text: Habilidad
+    - list:
+      - listitem:
+        - strong: Al usar
+        - text: Condicional
+        - paragraph: Cuando usas un Vehículo o Dron, tus ítems ganan 2 de Quemadura
+  - group: Detalle de relaciones (14)
+  - heading "Orden base de activación" [level=3]
+  - paragraph: "Tiempos sin modificadores. No es el orden real del combate: la prisa, la carga, las activaciones por evento y el rival pueden cambiarlo."
+  - list:
+    - listitem:
+      - strong: 2 s
+      - button "Simulador de Caída Libre, Diamante": Simulador de Caída Libre
+    - listitem:
+      - strong: 4 s
+      - button "Dron Solar, Oro": Dron Solar
+    - listitem:
+      - strong: 4,002 s
+      - button "Linternas de Tráfico, Oro": Linternas de Tráfico
+    - listitem:
+      - strong: 5 s
+      - text: Empate nominal
+      - button "Motor de Globo, Oro": Motor de Globo
+      - button "Dron de Propulsión a Llama, Diamante": Dron de Propulsión a Llama
+    - listitem:
+      - strong: 6 s
+      - button "Sirenas, Oro": Sirenas
+  - heading "Sin tiempo base" [level=4]
+  - button "Auriculares, Plata": Auriculares
+  - heading "Notas de la partida" [level=2]
+  - paragraph: Victoria perfecta. Hay cinco habilidades adicionales sin identificar.
+- status
+- contentinfo: Banco de The Bazaar Datos del juego · 2 de diciembre de 2026 · 1200 fichas · Web c61cd2af

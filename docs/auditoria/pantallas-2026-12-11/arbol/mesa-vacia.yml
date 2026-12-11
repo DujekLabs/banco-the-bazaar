@@ -1,0 +1,95 @@
+- link "Saltar al contenido":
+  - /url: "#contenido"
+- banner:
+  - link "Banco de The Bazaar, inicio":
+    - /url: "#catalogo"
+    - text: Banco de
+    - emphasis: The Bazaar
+  - navigation "Navegación principal":
+    - link "Catálogo":
+      - /url: "#catalogo"
+    - link "Mi mesa":
+      - /url: "#mesa"
+    - link "Builds":
+      - /url: "#builds"
+    - link "Rutas":
+      - /url: "#rutas"
+    - link "Parches":
+      - /url: "#parches"
+- main:
+  - text: CONSTRUCTOR
+  - heading "Mi mesa" [level=1]
+  - button "Nueva partida"
+  - button "Exportar mesa"
+  - button "Importar"
+  - button "Guardar build"
+  - text: Nombre de la partida
+  - textbox "Nombre de la partida": Mi partida
+  - alert
+  - text: Héroe
+  - combobox "Héroe":
+    - option "Stelle" [selected]
+    - option "Jules"
+    - option "Dooley"
+    - option "Mak"
+  - alert
+  - text: Día
+  - spinbutton "Día": "1"
+  - alert
+  - text: Nivel
+  - spinbutton "Nivel": "1"
+  - alert
+  - text: Huecos
+  - spinbutton "Huecos": "4"
+  - alert
+  - strong: ¿Quieres una guía durante la partida?
+  - paragraph: "Ruta de Stelle: Despegue y aterrizaje."
+  - button "Ver ruta"
+  - heading "Tablero" [level=2]
+  - paragraph: 0 de 4 huecos ocupados · 4 libres
+  - button "Objeto"
+  - button "Hueco 1": ＋
+  - button "Hueco 2": ＋
+  - button "Hueco 3": ＋
+  - button "Hueco 4": ＋
+  - text: 1 2 3 4
+  - heading "Mapa de sinergias" [level=2]
+  - heading "Daño estimado" [level=3]
+  - text: Duración
+  - combobox "Duración":
+    - option "10 s"
+    - option "15 s" [selected]
+    - option "30 s"
+  - term: Daño directo
+  - definition: "0"
+  - term: Veneno aplicado
+  - definition: "0"
+  - term: Quemadura aplicada
+  - definition: "0"
+  - paragraph: Añade objetos activos para estimar su aportación.
+  - paragraph: Estimación con tiempos base y sinergias calculables. Veneno y Quemadura muestran cargas aplicadas. El rival, los críticos y los efectos o encantamientos pendientes de modelar pueden cambiar el resultado.
+  - paragraph: Selecciona una pieza para ver qué recibe y a quién afecta.
+  - paragraph: Añade objetos o habilidades para ver sus conexiones.
+  - group: Detalle de relaciones (0)
+  - heading "Orden base de activación" [level=3]
+  - paragraph: "Tiempos sin modificadores. No es el orden real del combate: la prisa, la carga, las activaciones por evento y el rival pueden cambiarlo."
+  - paragraph: No hay objetos con un tiempo base conocido.
+  - heading "Baúl 0" [level=2]
+  - button "Objeto"
+  - paragraph: El baúl está vacío.
+  - heading "Habilidades 0" [level=2]
+  - button "Habilidad"
+  - paragraph: Sin habilidades registradas.
+  - heading "Build objetivo" [level=2]
+  - button "Elegir build"
+  - paragraph: Compara tu mesa y tu baúl con una de tus builds.
+  - text: Notas de la partida
+  - textbox "Notas de la partida":
+    - /placeholder: Qué funcionó, qué te faltó…
+  - alert
+  - heading "Tus datos" [level=2]
+  - paragraph: Descarga la partida y todas las builds guardadas, o borra los datos locales.
+  - button "Exportar todo"
+  - button "Borrar datos"
+- status
+- contentinfo: Banco de The Bazaar Datos del juego · 2 de diciembre de 2026 · 1200 fichas · Web c61cd2af

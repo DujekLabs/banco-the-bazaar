@@ -1,0 +1,157 @@
+- link "Saltar al contenido":
+  - /url: "#contenido"
+- banner:
+  - link "Banco de The Bazaar, inicio":
+    - /url: "#catalogo"
+    - text: Banco de
+    - emphasis: The Bazaar
+  - navigation "Navegación principal":
+    - link "Catálogo":
+      - /url: "#catalogo"
+    - link "Mi mesa":
+      - /url: "#mesa"
+    - link "Builds":
+      - /url: "#builds"
+    - link "Rutas":
+      - /url: "#rutas"
+    - link "Parches":
+      - /url: "#parches"
+- main:
+  - heading "Catálogo" [level=2]
+  - text: Buscar por nombre, etiqueta o efecto
+  - searchbox "Buscar por nombre, etiqueta o efecto"
+  - group "Qué quieres consultar":
+    - button "Cartas 660 resultados" [pressed]
+    - button "Habilidades 370 resultados"
+    - button "Cartas y habilidades 1030 resultados"
+  - button "Filtros"
+  - status: 660 cartas
+  - text: Orden del catálogo
+  - combobox "Orden del catálogo":
+    - option "Destacadas" [selected]
+    - option "Nombre A–Z"
+    - option "Nombre Z–A"
+    - option "Tamaño de carta"
+  - paragraph: Mayor presencia en tus builds ganadoras. El resto, por nombre.
+  - button "Ver Dron de Propulsión a Llama, Stelle, Bronce":
+    - strong: Dron de Propulsión a Llama
+    - text: Stelle Pequeño Bronce 2 builds ganadoras
+  - button "Ver Motor de Globo, Stelle, Bronce":
+    - strong: Motor de Globo
+    - text: Stelle Mediano Bronce 2 builds ganadoras
+  - button "Ver Anemómetro, Stelle, Plata":
+    - strong: Anemómetro
+    - text: Stelle Mediano Plata 1 build ganadora
+  - button "Ver Añada Excelente, Jules, Bronce":
+    - strong: Añada Excelente
+    - text: Jules Mediano Bronce 1 build ganadora
+  - button "Ver Auriculares, Stelle, Bronce":
+    - strong: Auriculares
+    - text: Stelle Pequeño Bronce 1 build ganadora
+  - button "Ver Corazón de Dragón, Común, Legendaria":
+    - strong: Corazón de Dragón
+    - text: Común Mediano Legendaria 1 build ganadora
+  - button "Ver Dron Solar, Stelle, Bronce":
+    - strong: Dron Solar
+    - text: Stelle Pequeño Bronce 1 build ganadora
+  - button "Ver Escudo Magnético, Stelle, Oro":
+    - strong: Escudo Magnético
+    - text: Stelle Grande Oro 1 build ganadora
+  - button "Ver Linternas de Tráfico, Stelle, Plata":
+    - strong: Linternas de Tráfico
+    - text: Stelle Pequeño Plata 1 build ganadora
+  - button "Ver Pimienta Negra, Jules, Bronce":
+    - strong: Pimienta Negra
+    - text: Jules Pequeño Bronce 1 build ganadora
+  - button "Ver Pinzas para Hielo, Jules, Bronce":
+    - strong: Pinzas para Hielo
+    - text: Jules Pequeño Bronce 1 build ganadora
+  - button "Ver Refrigerador, Jules, Bronce":
+    - strong: Refrigerador
+    - text: Jules Mediano Bronce 1 build ganadora
+  - button "Ver Salsa Picante, Jules, Bronce":
+    - strong: Salsa Picante
+    - text: Jules Pequeño Bronce 1 build ganadora
+  - button "Ver Sartén, Jules, Bronce":
+    - strong: Sartén
+    - text: Jules Mediano Bronce 1 build ganadora
+  - button "Ver Simulador de Caída Libre, Stelle, Bronce":
+    - strong: Simulador de Caída Libre
+    - text: Stelle Mediano Bronce 1 build ganadora
+  - button "Ver Sirenas, Stelle, Plata":
+    - strong: Sirenas
+    - text: Stelle Mediano Plata 1 build ganadora
+  - button "Ver Sorbete, Jules, Bronce":
+    - strong: Sorbete
+    - text: Jules Pequeño Bronce 1 build ganadora
+  - button "Ver 3SC4R4B4J0-AZL, Dooley, Plata":
+    - strong: 3SC4R4B4J0-AZL
+    - text: Dooley Pequeño Plata
+  - button "Ver 4R4Ñ4-OSC, Dooley, Plata":
+    - strong: 4R4Ñ4-OSC
+    - text: Dooley Pequeño Plata
+  - button "Ver 4V1SP4-VRD, Dooley, Bronce":
+    - strong: 4V1SP4-VRD
+    - text: Dooley Pequeño Bronce
+  - button "Ver Ablandador de Carne, Jules, Oro":
+    - strong: Ablandador de Carne
+    - text: Jules Pequeño Oro
+  - button "Ver Abrecartas, Mak, Bronce":
+    - strong: Abrecartas
+    - text: Mak Pequeño Bronce
+  - button "Ver Afilador de Cuchillos, Jules, Bronce":
+    - strong: Afilador de Cuchillos
+    - text: Jules Pequeño Bronce
+  - button "Ver Agarratodo, Stelle, Oro":
+    - strong: Agarratodo
+    - text: Stelle Mediano Oro
+  - button "Anterior" [disabled]
+  - text: Página 1 de 28
+  - button "Siguiente"
+  - text: BUILD GANADORA · STELLE
+  - heading "Vuelo y quemadura" [level=1]
+  - paragraph: 10 victorias · 20 de prestigio · Nivel 11
+  - button "Ver mesa"
+  - button "Build anterior"
+  - text: 1 / 3
+  - button "Build siguiente"
+- dialog "Dron de Propulsión a Llama":
+  - button "Cerrar ficha"
+  - status
+  - text: Stelle · Objeto
+  - paragraph: Flame Jet Drone
+  - paragraph: 1 hueco de mesa
+  - paragraph: "Rareza de aparición: Bronce · Consultar variante"
+  - button "Bronce" [pressed]
+  - button "Plata"
+  - button "Oro"
+  - button "Diamante"
+  - text: Pequeño Herramienta Dron Tecnología
+  - heading "Dron de Propulsión a Llama" [level=2]
+  - img "Stelle"
+  - list:
+    - listitem: 5,0 SEG ➜ Quema 4
+    - listitem: ◆ Cuando esto empieza a Volar, esto gana 4 de Quemadura
+  - text: Encantamiento
+  - combobox "Encantamiento":
+    - option "Sin encantamiento" [selected]
+    - option "Dorado"
+    - option "Pesado"
+    - option "Helado"
+    - option "Turbo"
+    - option "Escudado"
+    - option "Restaurador"
+    - option "Tóxico"
+    - option "Ardiente"
+    - option "Brillante"
+    - option "Letal"
+    - option "Radiante"
+    - option "Obsidiana"
+    - option "Musgoso"
+  - group: Comparar rarezas
+  - status
+  - paragraph: Cabe en el hueco 1.
+  - button "Añadir a la mesa"
+  - button "Al baúl"
+- status
+- contentinfo: Banco de The Bazaar Datos del juego · 2 de diciembre de 2026 · 1200 fichas · Web c61cd2af

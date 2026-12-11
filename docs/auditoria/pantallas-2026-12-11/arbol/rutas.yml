@@ -1,0 +1,125 @@
+- link "Saltar al contenido":
+  - /url: "#contenido"
+- banner:
+  - link "Banco de The Bazaar, inicio":
+    - /url: "#catalogo"
+    - text: Banco de
+    - emphasis: The Bazaar
+  - navigation "Navegación principal":
+    - link "Catálogo":
+      - /url: "#catalogo"
+    - link "Mi mesa":
+      - /url: "#mesa"
+    - link "Builds":
+      - /url: "#builds"
+    - link "Rutas":
+      - /url: "#rutas"
+    - link "Parches":
+      - /url: "#parches"
+- main:
+  - text: GUÍA DE PARTIDA
+  - heading "Despegue y aterrizaje" [level=1]
+  - paragraph: Stelle · Sigue una ruta de compra desde el primer objeto hasta la mesa final.
+  - text: Guía de otra versión del banco. Los identificadores y tamaños son compatibles, pero los consejos podrían requerir revisión. VISTA DE LA GUÍA · STELLE
+  - heading "Núcleo inicial" [level=2]
+  - paragraph: 4 huecos · 0 de 3 piezas conseguidas
+  - button "Seguir esta ruta"
+  - progressbar "Progreso de las piezas de la etapa"
+  - paragraph: 0 en mesa · 0 en baúl · 3 por conseguir. El objetivo es una referencia, no tu inventario.
+  - heading "Mesa recomendada" [level=2]
+  - paragraph
+  - paragraph:
+    - strong: "Primera prioridad:"
+    - text: Disco de Relojería
+    - button "Ver alternativas"
+  - 'button "Consultar ficha: Disco de Relojería, hueco 1, Por conseguir"': Disco de Relojería Por conseguir · Obj. Bronce
+  - 'button "Consultar ficha: Simulador de Caída Libre, hueco 2 a 3, Por conseguir"': Simulador de Caída Libre Por conseguir · Obj. Bronce
+  - 'button "Consultar ficha: Mira Giroscópica, hueco 4, Por conseguir"': Mira Giroscópica Por conseguir · Obj. Bronce
+  - text: 1 2 3 4 En mesa En baúl Por mejorar Por conseguir
+  - heading "Mi mesa real" [level=2]
+  - button "Editar mi mesa"
+  - paragraph: No hay objetos en la mesa · 4 huecos libres.
+  - group: Evolución de la ruta · 4 → 10 huecos
+  - heading "Qué buscar en la tienda" [level=2]
+  - paragraph: Prioridad editorial de compra y sustitutos para esta etapa.
+  - list:
+    - listitem:
+      - text: "1"
+      - button "Disco de Relojería Daño y motor · 1 hueco · objetivo Bronce":
+        - strong: Disco de Relojería
+        - text: Daño y motor · 1 hueco · objetivo Bronce
+      - paragraph: Arma pequeña que alterna su propio vuelo.
+      - text: Alternativas compatibles con este tramo
+      - button "Dron Amolador Angular 1 h."
+      - button "Mariposa Relámpago 1 h."
+    - listitem:
+      - text: "2"
+      - button "Simulador de Caída Libre Motor · 2 huecos · objetivo Bronce":
+        - strong: Simulador de Caída Libre
+        - text: Motor · 2 huecos · objetivo Bronce
+      - paragraph: Alterna el vuelo de vecinos; su enfriamiento disminuye con las mejoras.
+      - text: Alternativas compatibles con este tramo
+      - button "Anemómetro 2 h."
+      - button "Ornitóptero 1 h."
+      - button "Cometa 2 h."
+    - listitem:
+      - text: "3"
+      - button "Mira Giroscópica Escalado · 1 hueco · objetivo Bronce":
+        - strong: Mira Giroscópica
+        - text: Escalado · 1 hueco · objetivo Bronce
+      - paragraph: Las armas ganan daño cada vez que despegan.
+      - text: Alternativas compatibles con este tramo
+      - button "Mariposa Relámpago 1 h."
+  - heading "Prioridad de mejoras" [level=2]
+  - paragraph: Las mejoras aparecerán al registrar las piezas que ya tienes.
+  - heading "Próximas compras" [level=2]
+  - list:
+    - listitem:
+      - button "Auriculares 1 h."
+      - paragraph: Apresura los objetos al comenzar a volar.
+    - listitem:
+      - button "Avión de Papel 1 h."
+      - paragraph: Se alterna a sí mismo y reduce su enfriamiento al mejorar. Brillante añade Multilanzamiento.
+    - listitem:
+      - button "Pulidora Orbital 1 h."
+      - paragraph: Considérala si aparece. La guía aconseja planear las mejoras en plata; pendiente verificar por qué.
+    - listitem:
+      - button "Caja de Herramientas 2 h."
+      - paragraph: Obtiene una herramienta pequeña al comienzo de cada día. La ventaja de plata citada por la guía no está confirmada.
+  - heading "Habilidades al subir nivel" [level=2]
+  - paragraph: Opciones de vuelo, prisa, escudo y crítico según la rama.
+  - button "Aterrizaje de Emergencia Diamante":
+    - strong: Aterrizaje de Emergencia
+    - text: Diamante
+  - paragraph: Si todos vuelan, todos aterrizan. Útil para generar ciclos, vigila si dependes de vuelo sostenido.
+  - button "Formación de Asalto Plata":
+    - strong: Formación de Asalto
+    - text: Plata
+  - paragraph: Escalado de daño con los despegues.
+  - button "Formación Defensiva Plata":
+    - strong: Formación Defensiva
+    - text: Plata
+  - paragraph: Escalado de escudo con los despegues.
+  - button "Sobre las Nubes Oro":
+    - strong: Sobre las Nubes
+    - text: Oro
+  - paragraph: Crítico por objetos voladores, interesante para Colchinilla.
+  - button "La Emoción del Vuelo Oro":
+    - strong: La Emoción del Vuelo
+    - text: Oro
+  - paragraph: Reduce enfriamiento de objetos voladores.
+  - button "Giro de Barril Diamante":
+    - strong: Giro de Barril
+    - text: Diamante
+  - paragraph: Propaga vuelo a vecinos al usar un objeto volador.
+  - button "Secuencia de Inicio Diamante":
+    - strong: Secuencia de Inicio
+    - text: Diamante
+  - paragraph: Un vehículo despega al inicio del combate.
+  - button "Mantenimiento Regular Oro":
+    - strong: Mantenimiento Regular
+    - text: Oro
+  - paragraph: Bonificación de escudo por objetos voladores.
+  - group: Notas y variantes por verificar
+- status
+- contentinfo: Banco de The Bazaar Datos del juego · 2 de diciembre de 2026 · 1200 fichas · Web c61cd2af

@@ -1,0 +1,67 @@
+- link "Saltar al contenido":
+  - /url: "#contenido"
+- banner:
+  - link "Banco de The Bazaar, inicio":
+    - /url: "#catalogo"
+    - text: Banco de
+    - emphasis: The Bazaar
+  - navigation "Navegación principal":
+    - link "Catálogo":
+      - /url: "#catalogo"
+    - link "Mi mesa":
+      - /url: "#mesa"
+    - link "Builds":
+      - /url: "#builds"
+    - link "Rutas":
+      - /url: "#rutas"
+    - link "Parches":
+      - /url: "#parches"
+- main:
+  - heading "Parches oficiales" [level=1]
+  - paragraph:
+    - text: Notas de Tempo en Steam. Consulta del
+    - time: 2 dic 2026
+    - text: .
+  - list:
+    - listitem:
+      - link "Patch 20.3":
+        - /url: https://store.steampowered.com/news/app/1617400/view/674012705238027262
+      - time: 1 dic 2026
+    - listitem:
+      - 'link "Patch 20.2: Hotfix"':
+        - /url: https://store.steampowered.com/news/app/1617400/view/674012071495467549
+      - time: 19 nov 2026
+    - listitem:
+      - 'link "Patch 20.0: Tiny World Expedition"':
+        - /url: https://store.steampowered.com/news/app/1617400/view/674010802265522866
+      - time: 4 nov 2026
+    - listitem:
+      - 'link "Patch 19.4: End of Season Event"':
+        - /url: https://store.steampowered.com/news/app/1617400/view/674010164693565861
+      - time: 28 oct 2026
+    - listitem:
+      - link "Hotfix 19.3":
+        - /url: https://store.steampowered.com/news/app/1617400/view/674009530499076762
+      - time: 23 oct 2026
+    - listitem:
+      - link "Hotfix + PTR Update":
+        - /url: https://store.steampowered.com/news/app/1617400/view/674008262454021333
+      - time: 13 oct 2026
+    - listitem:
+      - link "Patch 19.0":
+        - /url: https://store.steampowered.com/news/app/1617400/view/674008262454018712
+      - time: 7 oct 2026
+    - listitem:
+      - link "Hotfix 18.3":
+        - /url: https://store.steampowered.com/news/app/1617400/view/708909256508702851
+      - time: 16 sept 2026
+    - listitem:
+      - 'link "Patch 18.0: Music Mayhem"':
+        - /url: https://store.steampowered.com/news/app/1617400/view/717914553706349627
+      - time: 2 sept 2026
+  - link "Ver historial en Steam":
+    - /url: https://store.steampowered.com/news/app/1617400
+  - link "Abrir el RSS oficial":
+    - /url: https://store.steampowered.com/feeds/news/app/1617400/
+- status
+- contentinfo: Banco de The Bazaar Datos del juego · 2 de diciembre de 2026 · 1200 fichas · Web c61cd2af

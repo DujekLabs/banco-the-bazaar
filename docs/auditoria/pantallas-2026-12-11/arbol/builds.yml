@@ -1,0 +1,50 @@
+- link "Saltar al contenido":
+  - /url: "#contenido"
+- banner:
+  - link "Banco de The Bazaar, inicio":
+    - /url: "#catalogo"
+    - text: Banco de
+    - emphasis: The Bazaar
+  - navigation "Navegación principal":
+    - link "Catálogo":
+      - /url: "#catalogo"
+    - link "Mi mesa":
+      - /url: "#mesa"
+    - link "Builds":
+      - /url: "#builds"
+    - link "Rutas":
+      - /url: "#rutas"
+    - link "Parches":
+      - /url: "#parches"
+- main:
+  - heading "Builds" [level=1]
+  - button "Abrir mi mesa"
+  - region "Importar build":
+    - heading "Importar build" [level=2]
+    - text: Pega el código de la build
+    - textbox "Pega el código de la build"
+    - status
+  - region "Banco de builds":
+    - heading "Banco de builds" [level=2]
+    - text: Buscar por build, héroe o carta
+    - searchbox "Buscar por build, héroe o carta"
+    - status: Aún no hay builds publicadas.
+    - button "Actualizar banco"
+  - heading "Tus partidas ganadoras" [level=2]
+  - button "Stelle Vuelo y quemadura 10 victorias · 20 de prestigio":
+    - text: Stelle
+    - heading "Vuelo y quemadura" [level=3]
+    - paragraph: 10 victorias · 20 de prestigio
+  - button "Stelle Corazón de Dragón 10 victorias · 19 de prestigio":
+    - text: Stelle
+    - heading "Corazón de Dragón" [level=3]
+    - paragraph: 10 victorias · 19 de prestigio
+  - button "Jules Frío, quemadura y veneno 10 victorias · 20 de prestigio":
+    - text: Jules
+    - heading "Frío, quemadura y veneno" [level=3]
+    - paragraph: 10 victorias · 20 de prestigio
+  - heading "Builds guardadas" [level=2]
+  - heading "Aún no has guardado una build" [level=3]
+  - paragraph: Usa «Guardar build» en Mi mesa para conservar una partida.
+- status
+- contentinfo: Banco de The Bazaar Datos del juego · 2 de diciembre de 2026 · 1200 fichas · Web c61cd2af

@@ -1,0 +1,174 @@
+- link "Saltar al contenido":
+  - /url: "#contenido"
+- banner:
+  - link "Banco de The Bazaar, inicio":
+    - /url: "#catalogo"
+    - text: Banco de
+    - emphasis: The Bazaar
+  - navigation "Navegación principal":
+    - link "Catálogo":
+      - /url: "#catalogo"
+    - link "Mi mesa":
+      - /url: "#mesa"
+    - link "Builds":
+      - /url: "#builds"
+    - link "Rutas":
+      - /url: "#rutas"
+    - link "Parches":
+      - /url: "#parches"
+- main:
+  - text: CONSTRUCTOR
+  - heading "Mi mesa" [level=1]
+  - button "Nueva partida"
+  - button "Exportar mesa"
+  - button "Importar"
+  - button "Guardar build"
+  - text: Nombre de la partida
+  - textbox "Nombre de la partida": Ensayo de auditoría
+  - alert
+  - text: Héroe
+  - combobox "Héroe":
+    - option "Stelle" [selected]
+    - option "Jules"
+    - option "Dooley"
+    - option "Mak"
+  - alert
+  - text: Día
+  - spinbutton "Día"
+  - alert
+  - text: Nivel
+  - spinbutton "Nivel"
+  - alert
+  - text: Huecos
+  - spinbutton "Huecos": "7"
+  - alert
+  - strong: ¿Quieres una guía durante la partida?
+  - paragraph: "Ruta de Stelle: Despegue y aterrizaje."
+  - button "Ver ruta"
+  - heading "Tablero" [level=2]
+  - paragraph: 4 de 7 huecos ocupados · 3 libres
+  - button "Objeto"
+  - button "Hueco 5": ＋
+  - button "Hueco 6": ＋
+  - button "Hueco 7": ＋
+  - button "Motor de Globo, Bronce, hueco 1": Motor de Globo
+  - button "Dron de Propulsión a Llama, Bronce, hueco 3": Quemadura 4 Dron de Propulsión a Llama
+  - button "Botas de Agilidad, Bronce, hueco 4": Botas de Agilidad
+  - text: 1 2 3 4 5 6 7
+  - paragraph: Valores iniciales calculados por uso · munición inicial · * depende de una condición
+  - paragraph: Selecciona una pieza para probar otra posición o arrástrala al tablero.
+  - heading "Mapa de sinergias" [level=2]
+  - heading "Daño estimado" [level=3]
+  - text: Duración
+  - combobox "Duración":
+    - option "10 s"
+    - option "15 s" [selected]
+    - option "30 s"
+  - term: Daño directo
+  - definition: "0"
+  - term: Veneno aplicado
+  - definition: "0"
+  - term: Quemadura aplicada
+  - definition: "12"
+  - group: Aportación por objeto
+  - paragraph: Estimación con tiempos base y sinergias calculables. Veneno y Quemadura muestran cargas aplicadas. El rival, los críticos y los efectos o encantamientos pendientes de modelar pueden cambiar el resultado.
+  - paragraph: Selecciona una pieza para ver qué recibe y a quién afecta.
+  - region "Conexiones por pieza":
+    - group "Piezas de la mesa y habilidades":
+      - button "Motor de Globo Huecos 1–2 · Bronce" [pressed]:
+        - strong: Motor de Globo
+        - text: Huecos 1–2 · Bronce
+      - button "Dron de Propulsión a Llama Hueco 3 · Bronce":
+        - strong: Dron de Propulsión a Llama
+        - text: Hueco 3 · Bronce
+      - button "Botas de Agilidad Hueco 4 · Bronce":
+        - strong: Botas de Agilidad
+        - text: Hueco 4 · Bronce
+      - button "Ojo Agudo Habilidad · Bronce":
+        - strong: Ojo Agudo
+        - text: Habilidad · Bronce
+    - heading "Motor de Globo" [level=3]
+    - button "Ver ficha de Motor de Globo": Ver ficha
+    - heading "Afecta a" [level=4]
+    - button "Ver ficha de Dron de Propulsión a Llama, Bronce, Hueco 3": Dron de Propulsión a Llama
+    - text: Hueco 3
+    - list:
+      - listitem:
+        - strong: Reacción al vuelo
+        - text: Condicional
+        - paragraph: Cuando esto empieza a Volar, esto gana 4 de Quemadura
+      - listitem:
+        - strong: Destino de vuelo posible
+        - text: Condicional
+        - paragraph: Un ítem comienza a Volar
+    - button "Ver ficha de Botas de Agilidad, Bronce, Hueco 4": Botas de Agilidad
+    - text: Hueco 4
+    - list:
+      - listitem:
+        - strong: Destino de vuelo posible
+        - text: Condicional
+        - paragraph: Un ítem comienza a Volar
+    - heading "Efectos propios" [level=4]
+    - list:
+      - listitem:
+        - strong: Reacción al vuelo
+        - text: Condicional
+        - paragraph: Cuando tus ítems empiezan a Volar, Quema 3
+      - listitem:
+        - strong: Destino de vuelo posible
+        - text: Condicional
+        - paragraph: Un ítem comienza a Volar
+  - group:
+    - text: Detalle de relaciones (3)
+    - list:
+      - listitem:
+        - button "Motor de Globo, Bronce": Motor de Globo
+        - text: Huecos 1–2 Reacción al vuelo
+        - button "Motor de Globo, Bronce": Motor de Globo
+        - text: Huecos 1–2
+        - paragraph: Condicional · Cuando tus ítems empiezan a Volar, Quema 3
+      - listitem:
+        - button "Motor de Globo, Bronce": Motor de Globo
+        - text: Huecos 1–2 Reacción al vuelo
+        - button "Dron de Propulsión a Llama, Bronce": Dron de Propulsión a Llama
+        - text: Hueco 3
+        - paragraph: Condicional · Cuando esto empieza a Volar, esto gana 4 de Quemadura
+      - listitem:
+        - button "Motor de Globo, Bronce": Motor de Globo
+        - text: Huecos 1–2 Destino de vuelo posible
+        - button "Motor de Globo, Bronce": Motor de Globo
+        - text: Huecos 1–2
+        - button "Dron de Propulsión a Llama, Bronce": Dron de Propulsión a Llama
+        - text: Hueco 3
+        - button "Botas de Agilidad, Bronce": Botas de Agilidad
+        - text: Hueco 4
+        - paragraph: Condicional · Un ítem comienza a Volar
+  - heading "Orden base de activación" [level=3]
+  - paragraph: "Tiempos sin modificadores. No es el orden real del combate: la prisa, la carga, las activaciones por evento y el rival pueden cambiarlo."
+  - list:
+    - listitem:
+      - strong: 5 s
+      - text: Empate nominal
+      - button "Motor de Globo, Bronce": Motor de Globo
+      - button "Dron de Propulsión a Llama, Bronce": Dron de Propulsión a Llama
+  - heading "Sin tiempo base" [level=4]
+  - button "Botas de Agilidad, Bronce": Botas de Agilidad
+  - heading "Baúl 0" [level=2]
+  - button "Objeto"
+  - paragraph: El baúl está vacío.
+  - heading "Habilidades 1" [level=2]
+  - button "Habilidad"
+  - button "Ojo Agudo Bronce"
+  - heading "Build objetivo" [level=2]
+  - button "Elegir build"
+  - paragraph: Compara tu mesa y tu baúl con una de tus builds.
+  - text: Notas de la partida
+  - textbox "Notas de la partida":
+    - /placeholder: Qué funcionó, qué te faltó…
+  - alert
+  - heading "Tus datos" [level=2]
+  - paragraph: Descarga la partida y todas las builds guardadas, o borra los datos locales.
+  - button "Exportar todo"
+  - button "Borrar datos"
+- status: Mesa cargada.
+- contentinfo: Banco de The Bazaar Datos del juego · 2 de diciembre de 2026 · 1200 fichas · Web c61cd2af
