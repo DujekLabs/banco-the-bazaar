@@ -1,0 +1,257 @@
+{
+ "base": "http://localhost:8765/",
+ "pantallas": [
+  {
+   "nombre": "catalogo",
+   "ruta": "/#catalogo"
+  },
+  {
+   "nombre": "ficha",
+   "ruta": "/#catalogo",
+   "antes": [
+    {
+     "click": "role=button[name='Ver Dron de Propulsión a Llama, Stelle, Bronce']"
+    },
+    {
+     "esperar": "dialog#ficha >> text=Añadir a la mesa"
+    }
+   ]
+  },
+  {
+   "nombre": "mesa-vacia",
+   "ruta": "/#mesa"
+  },
+  {
+   "nombre": "mesa-con-datos",
+   "ruta": "/#builds",
+   "antes": [
+    {
+     "rellenar": [
+      "#codigo-build",
+      "TB1.eyJtZXNhIjogeyJuYW1lIjogIkVuc2F5byBkZSBhdWRpdG9yXHUwMGVkYSIsICJoZXJvIjogIlN0ZWxsZSIsICJkYXkiOiBudWxsLCAibGV2ZWwiOiBudWxsLCAiY2FwYWNpdHkiOiA3LCAic3Rhc2giOiBbXSwgInNvY2tldHMiOiB7fSwgIm5vdGVzIjogIiIsICJ2ZXJzaW9uIjogbnVsbCwgImJvYXJkIjogW3siaWQiOiAiMzE0MTM2YjYtOGVlOC00YWM5LTg1NjAtZGU1MjQ5Yzk2ZTNlIiwgImtleSI6ICJtb3RvciIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiIsICJzdGFydCI6IDB9LCB7ImlkIjogIjQzN2E2ZWU2LTc0MWQtNDExOS05MzFhLThhMjY2MmNmMDM4ZSIsICJrZXkiOiAiZHJvbiIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiIsICJzdGFydCI6IDJ9LCB7ImlkIjogImY5ODIxM2Q2LTJjNDAtNDVhNy1hYzM1LWY1ZWNhNjE1ZDljZCIsICJrZXkiOiAiYm90YXMiLCAidGllciI6ICJCcm9uY2UiLCAiZW5jaCI6ICIiLCAic3RhcnQiOiAzfV0sICJza2lsbHMiOiBbeyJpZCI6ICJiNDlkZDIyYi1lZjk1LTRmN2UtOTU0ZS01NTZlMWU0MzFkNGEiLCAia2V5IjogIm9qbyIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiJ9XX0sICJwZW5kaWVudGVzIjogW119"
+     ]
+    },
+    {
+     "click": "role=button[name='Usar en mi mesa']"
+    },
+    {
+     "esperar": "#mesa .board-card >> text=Botas de Agilidad"
+    }
+   ]
+  },
+  {
+   "nombre": "mesa-pieza-elegida",
+   "ruta": "/#builds",
+   "antes": [
+    {
+     "rellenar": [
+      "#codigo-build",
+      "TB1.eyJtZXNhIjogeyJuYW1lIjogIkVuc2F5byBkZSBhdWRpdG9yXHUwMGVkYSIsICJoZXJvIjogIlN0ZWxsZSIsICJkYXkiOiBudWxsLCAibGV2ZWwiOiBudWxsLCAiY2FwYWNpdHkiOiA3LCAic3Rhc2giOiBbXSwgInNvY2tldHMiOiB7fSwgIm5vdGVzIjogIiIsICJ2ZXJzaW9uIjogbnVsbCwgImJvYXJkIjogW3siaWQiOiAiMzE0MTM2YjYtOGVlOC00YWM5LTg1NjAtZGU1MjQ5Yzk2ZTNlIiwgImtleSI6ICJtb3RvciIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiIsICJzdGFydCI6IDB9LCB7ImlkIjogIjQzN2E2ZWU2LTc0MWQtNDExOS05MzFhLThhMjY2MmNmMDM4ZSIsICJrZXkiOiAiZHJvbiIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiIsICJzdGFydCI6IDJ9LCB7ImlkIjogImY5ODIxM2Q2LTJjNDAtNDVhNy1hYzM1LWY1ZWNhNjE1ZDljZCIsICJrZXkiOiAiYm90YXMiLCAidGllciI6ICJCcm9uY2UiLCAiZW5jaCI6ICIiLCAic3RhcnQiOiAzfV0sICJza2lsbHMiOiBbeyJpZCI6ICJiNDlkZDIyYi1lZjk1LTRmN2UtOTU0ZS01NTZlMWU0MzFkNGEiLCAia2V5IjogIm9qbyIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiJ9XX0sICJwZW5kaWVudGVzIjogW119"
+     ]
+    },
+    {
+     "click": "role=button[name='Usar en mi mesa']"
+    },
+    {
+     "esperar": "#mesa .board-card >> text=Botas de Agilidad"
+    },
+    {
+     "click": "role=button[name='Botas de Agilidad, Bronce, hueco 4']"
+    },
+    {
+     "esperar": "role=button[name='Probar posición']"
+    }
+   ]
+  },
+  {
+   "nombre": "builds",
+   "ruta": "/#builds"
+  },
+  {
+   "nombre": "build-ganadora",
+   "ruta": "/#builds",
+   "antes": [
+    {
+     "click": "text=Vuelo y quemadura"
+    }
+   ]
+  },
+  {
+   "nombre": "rutas",
+   "ruta": "/#rutas"
+  },
+  {
+   "nombre": "parches",
+   "ruta": "/#parches"
+  }
+ ],
+ "recorridos": [
+  {
+   "nombre": "consultar-carta",
+   "pasos": [
+    {
+     "ir": "/#catalogo"
+    },
+    {
+     "rellenar": [
+      "input[type=search]",
+      "Dron de Propulsión"
+     ]
+    },
+    {
+     "toque": "role=button[name='Ver Dron de Propulsión a Llama, Stelle, Bronce']"
+    },
+    {
+     "esperar": "dialog#ficha >> text=Añadir a la mesa"
+    },
+    {
+     "toque": "dialog#ficha >> role=button[name='Plata']"
+    },
+    {
+     "esperar": "dialog#ficha >> text=Quema"
+    }
+   ]
+  },
+  {
+   "nombre": "anadir-a-la-mesa",
+   "pasos": [
+    {
+     "ir": "/#catalogo"
+    },
+    {
+     "toque": "role=button[name='Ver Dron de Propulsión a Llama, Stelle, Bronce']"
+    },
+    {
+     "toque": "dialog#ficha >> role=button[name='Añadir a la mesa']"
+    },
+    {
+     "ir": "/#mesa"
+    },
+    {
+     "recargar": true
+    },
+    {
+     "esperar": "#mesa .board-card >> text=Dron de Propulsión a Llama"
+    }
+   ]
+  },
+  {
+   "nombre": "estudiar-build-ganadora",
+   "pasos": [
+    {
+     "ir": "/#builds"
+    },
+    {
+     "toque": "text=Vuelo y quemadura"
+    },
+    {
+     "esperar": "text=Vuelo y quemadura"
+    }
+   ]
+  },
+  {
+   "nombre": "cargar-codigo-y-probar-posicion",
+   "pasos": [
+    {
+     "ir": "/#builds"
+    },
+    {
+     "rellenar": [
+      "#codigo-build",
+      "TB1.eyJtZXNhIjogeyJuYW1lIjogIkVuc2F5byBkZSBhdWRpdG9yXHUwMGVkYSIsICJoZXJvIjogIlN0ZWxsZSIsICJkYXkiOiBudWxsLCAibGV2ZWwiOiBudWxsLCAiY2FwYWNpdHkiOiA3LCAic3Rhc2giOiBbXSwgInNvY2tldHMiOiB7fSwgIm5vdGVzIjogIiIsICJ2ZXJzaW9uIjogbnVsbCwgImJvYXJkIjogW3siaWQiOiAiMzE0MTM2YjYtOGVlOC00YWM5LTg1NjAtZGU1MjQ5Yzk2ZTNlIiwgImtleSI6ICJtb3RvciIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiIsICJzdGFydCI6IDB9LCB7ImlkIjogIjQzN2E2ZWU2LTc0MWQtNDExOS05MzFhLThhMjY2MmNmMDM4ZSIsICJrZXkiOiAiZHJvbiIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiIsICJzdGFydCI6IDJ9LCB7ImlkIjogImY5ODIxM2Q2LTJjNDAtNDVhNy1hYzM1LWY1ZWNhNjE1ZDljZCIsICJrZXkiOiAiYm90YXMiLCAidGllciI6ICJCcm9uY2UiLCAiZW5jaCI6ICIiLCAic3RhcnQiOiAzfV0sICJza2lsbHMiOiBbeyJpZCI6ICJiNDlkZDIyYi1lZjk1LTRmN2UtOTU0ZS01NTZlMWU0MzFkNGEiLCAia2V5IjogIm9qbyIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiJ9XX0sICJwZW5kaWVudGVzIjogW119"
+     ]
+    },
+    {
+     "click": "role=button[name='Usar en mi mesa']"
+    },
+    {
+     "esperar": "#mesa .board-card >> text=Botas de Agilidad"
+    },
+    {
+     "toque": "role=button[name='Botas de Agilidad, Bronce, hueco 4']"
+    },
+    {
+     "toque": "role=button[name='Probar posición']"
+    },
+    {
+     "esperar": "role=combobox[name='Destino']"
+    }
+   ]
+  },
+  {
+   "nombre": "guardar-build",
+   "pasos": [
+    {
+     "ir": "/#builds"
+    },
+    {
+     "rellenar": [
+      "#codigo-build",
+      "TB1.eyJtZXNhIjogeyJuYW1lIjogIkVuc2F5byBkZSBhdWRpdG9yXHUwMGVkYSIsICJoZXJvIjogIlN0ZWxsZSIsICJkYXkiOiBudWxsLCAibGV2ZWwiOiBudWxsLCAiY2FwYWNpdHkiOiA3LCAic3Rhc2giOiBbXSwgInNvY2tldHMiOiB7fSwgIm5vdGVzIjogIiIsICJ2ZXJzaW9uIjogbnVsbCwgImJvYXJkIjogW3siaWQiOiAiMzE0MTM2YjYtOGVlOC00YWM5LTg1NjAtZGU1MjQ5Yzk2ZTNlIiwgImtleSI6ICJtb3RvciIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiIsICJzdGFydCI6IDB9LCB7ImlkIjogIjQzN2E2ZWU2LTc0MWQtNDExOS05MzFhLThhMjY2MmNmMDM4ZSIsICJrZXkiOiAiZHJvbiIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiIsICJzdGFydCI6IDJ9LCB7ImlkIjogImY5ODIxM2Q2LTJjNDAtNDVhNy1hYzM1LWY1ZWNhNjE1ZDljZCIsICJrZXkiOiAiYm90YXMiLCAidGllciI6ICJCcm9uY2UiLCAiZW5jaCI6ICIiLCAic3RhcnQiOiAzfV0sICJza2lsbHMiOiBbeyJpZCI6ICJiNDlkZDIyYi1lZjk1LTRmN2UtOTU0ZS01NTZlMWU0MzFkNGEiLCAia2V5IjogIm9qbyIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiJ9XX0sICJwZW5kaWVudGVzIjogW119"
+     ]
+    },
+    {
+     "click": "role=button[name='Usar en mi mesa']"
+    },
+    {
+     "esperar": "#mesa .board-card >> text=Botas de Agilidad"
+    },
+    {
+     "toque": "role=button[name='Guardar build']"
+    },
+    {
+     "ir": "/#builds"
+    },
+    {
+     "recargar": true
+    },
+    {
+     "esperar": "#builds >> text=Ensayo de auditoría"
+    }
+   ]
+  },
+  {
+   "nombre": "borrar-datos-y-cancelar",
+   "pasos": [
+    {
+     "ir": "/#builds"
+    },
+    {
+     "rellenar": [
+      "#codigo-build",
+      "TB1.eyJtZXNhIjogeyJuYW1lIjogIkVuc2F5byBkZSBhdWRpdG9yXHUwMGVkYSIsICJoZXJvIjogIlN0ZWxsZSIsICJkYXkiOiBudWxsLCAibGV2ZWwiOiBudWxsLCAiY2FwYWNpdHkiOiA3LCAic3Rhc2giOiBbXSwgInNvY2tldHMiOiB7fSwgIm5vdGVzIjogIiIsICJ2ZXJzaW9uIjogbnVsbCwgImJvYXJkIjogW3siaWQiOiAiMzE0MTM2YjYtOGVlOC00YWM5LTg1NjAtZGU1MjQ5Yzk2ZTNlIiwgImtleSI6ICJtb3RvciIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiIsICJzdGFydCI6IDB9LCB7ImlkIjogIjQzN2E2ZWU2LTc0MWQtNDExOS05MzFhLThhMjY2MmNmMDM4ZSIsICJrZXkiOiAiZHJvbiIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiIsICJzdGFydCI6IDJ9LCB7ImlkIjogImY5ODIxM2Q2LTJjNDAtNDVhNy1hYzM1LWY1ZWNhNjE1ZDljZCIsICJrZXkiOiAiYm90YXMiLCAidGllciI6ICJCcm9uY2UiLCAiZW5jaCI6ICIiLCAic3RhcnQiOiAzfV0sICJza2lsbHMiOiBbeyJpZCI6ICJiNDlkZDIyYi1lZjk1LTRmN2UtOTU0ZS01NTZlMWU0MzFkNGEiLCAia2V5IjogIm9qbyIsICJ0aWVyIjogIkJyb25jZSIsICJlbmNoIjogIiJ9XX0sICJwZW5kaWVudGVzIjogW119"
+     ]
+    },
+    {
+     "click": "role=button[name='Usar en mi mesa']"
+    },
+    {
+     "esperar": "#mesa .board-card >> text=Botas de Agilidad"
+    },
+    {
+     "toque": "role=button[name='Borrar datos']"
+    },
+    {
+     "tecla": "Escape"
+    },
+    {
+     "recargar": true
+    },
+    {
+     "esperar": "#mesa .board-card >> text=Botas de Agilidad"
+    }
+   ]
+  },
+  {
+   "nombre": "consultar-parches",
+   "pasos": [
+    {
+     "ir": "/#parches"
+    },
+    {
+     "esperar": "#parches >> text=Patch 20.3"
+    }
+   ]
+  }
+ ]
+}

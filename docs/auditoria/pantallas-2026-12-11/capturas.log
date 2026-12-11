@@ -1,0 +1,73 @@
+Playwright: el de la Biblia (~/.biblia/herramientas-web).
+catalogo · movil
+catalogo · movil-oscuro
+catalogo · estrecho-320
+catalogo · letra-200
+catalogo · tablet
+catalogo · escritorio
+catalogo · daltonismo
+ficha · movil
+ficha · movil-oscuro
+ficha · estrecho-320
+ficha · letra-200
+ficha · tablet
+ficha · escritorio
+ficha · daltonismo
+mesa-vacia · movil
+mesa-vacia · movil-oscuro
+mesa-vacia · estrecho-320
+mesa-vacia · letra-200
+mesa-vacia · tablet
+mesa-vacia · escritorio
+mesa-vacia · daltonismo
+mesa-con-datos · movil
+mesa-con-datos · movil-oscuro
+mesa-con-datos · estrecho-320
+mesa-con-datos · letra-200
+mesa-con-datos · tablet
+mesa-con-datos · escritorio
+mesa-con-datos · daltonismo
+mesa-pieza-elegida · movil · ERROR TimeoutError: locator.waitFor: Timeout 8000ms exceeded.
+mesa-pieza-elegida · movil-oscuro · ERROR TimeoutError: locator.waitFor: Timeout 8000ms exceeded.
+mesa-pieza-elegida · estrecho-320 · ERROR TimeoutError: locator.waitFor: Timeout 8000ms exceeded.
+mesa-pieza-elegida · letra-200 · ERROR TimeoutError: locator.waitFor: Timeout 8000ms exceeded.
+mesa-pieza-elegida · tablet · ERROR TimeoutError: locator.waitFor: Timeout 8000ms exceeded.
+mesa-pieza-elegida · escritorio · ERROR TimeoutError: locator.waitFor: Timeout 8000ms exceeded.
+mesa-pieza-elegida · daltonismo · ERROR TimeoutError: locator.waitFor: Timeout 8000ms exceeded.
+builds · movil
+builds · movil-oscuro
+builds · estrecho-320
+builds · letra-200
+builds · tablet
+builds · escritorio
+builds · daltonismo
+build-ganadora · movil
+build-ganadora · movil-oscuro
+build-ganadora · estrecho-320
+build-ganadora · letra-200
+build-ganadora · tablet
+build-ganadora · escritorio
+build-ganadora · daltonismo
+rutas · movil
+rutas · movil-oscuro
+rutas · estrecho-320
+rutas · letra-200
+rutas · tablet
+rutas · escritorio
+rutas · daltonismo
+parches · movil
+parches · movil-oscuro
+parches · estrecho-320
+parches · letra-200
+parches · tablet
+parches · escritorio
+parches · daltonismo
+recorrido consultar-carta · completo
+recorrido anadir-a-la-mesa · completo
+recorrido estudiar-build-ganadora · completo
+recorrido cargar-codigo-y-probar-posicion · completo (repetido tras corregir la configuración)
+recorrido guardar-build · completo
+recorrido borrar-datos-y-cancelar · completo
+recorrido consultar-parches · completo
+Listo: resultados.json
+salida=0
